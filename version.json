@@ -1,7 +1,7 @@
 {
-  "version": "1.0.7",
+  "version": "1.0.8",
   "releaseDate": "2026-12-20",
-  "notes": "Added strict iframe sandbox in VideoPlayer.tsx blocking all popups, onclick ads, and top-level redirects natively.",
+  "notes": "Removed iframe sandbox attribute that triggered Server 1 Sandbox Detected; Electron main process still blocks popups & third-party ads natively.",
   "repo": "ranjithkannan23/nobi-windows",
   "installerName": "NOBI-TV-Setup-1.0.0-Win10-11-x64.exe",
   "portableZipName": "NOBI-TV-1.0.0-Portable-Win10-11-x64.zip",

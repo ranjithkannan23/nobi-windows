@@ -1,7 +1,7 @@
 {
-  "version": "1.0.4",
+  "version": "1.0.5",
   "releaseDate": "2026-12-20",
-  "notes": "Hidden People tab, upgraded player ad blocker (blocks popunders & third-party ad networks while keeping NOBI TV head ads), cache-busted update checker.",
+  "notes": "Complete video player onclick/popup ad blocker across all iframes (keeps NOBI TV head ads), and fixed top-bar offset on all fullscreen pages/overlays.",
   "repo": "ranjithkannan23/nobi-windows",
   "installerName": "NOBI-TV-Setup-1.0.0-Win10-11-x64.exe",
   "portableZipName": "NOBI-TV-1.0.0-Portable-Win10-11-x64.zip",

@@ -42,6 +42,13 @@ header.fixed.top-0 {
   height: calc(100vh - var(--nobi-titlebar-h)) !important;
 }
 
+/* Ensure ALL fullscreen fixed overlays/pages (Now Playing / Lyrics, modals, etc.)
+   sit cleanly below the desktop titlebar and never get cropped */
+.fixed.inset-0 {
+  top: var(--nobi-titlebar-h) !important;
+  height: calc(100vh - var(--nobi-titlebar-h)) !important;
+}
+
 /* Adjust Music full-screen container height so bottom player sits cleanly */
 .h-screen.w-screen {
   height: calc(100vh - var(--nobi-titlebar-h)) !important;

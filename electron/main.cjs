@@ -499,6 +499,21 @@ function createWindow(origin) {
     }
   });
 
+  // Block top-level redirects away from the app (e.g. player ad hijacks)
+  mainWindow.webContents.on("will-navigate", (event, url) => {
+    if (
+      url.startsWith(origin) ||
+      url.includes("accounts.google.com") ||
+      url.includes("supabase.co")
+    ) {
+      return;
+    }
+    if (adBlockEnabled) {
+      blockedAdsCount++;
+      event.preventDefault();
+    }
+  });
+
   // Handle popups / external links cleanly — block player popunder ads
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (
@@ -1082,6 +1097,25 @@ function installAdBlocker() {
         return;
       }
       callback({ cancel: false });
+    });
+
+    // Block popups & onclick ad tabs across ALL webContents (including embedded player iframes)
+    app.on("web-contents-created", (_event, contents) => {
+      contents.setWindowOpenHandler(({ url }) => {
+        if (
+          (serverOrigin && url.startsWith(serverOrigin)) ||
+          url.includes("accounts.google.com") ||
+          url.includes("supabase.co") ||
+          isOwnAdUrl(url)
+        ) {
+          return { action: "allow" };
+        }
+        if (adBlockEnabled) {
+          blockedAdsCount++;
+          return { action: "deny" };
+        }
+        return { action: "deny" };
+      });
     });
   } catch (err) {
     console.warn("[NOBI TV] Ad blocker init warning:", err?.message || err);

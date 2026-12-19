@@ -14,7 +14,8 @@
   },
   "devDependencies": {
     "electron": "^35.0.0",
-    "electron-builder": "^25.1.8"
+    "electron-builder": "^25.1.8",
+    "rcedit": "^5.0.2"
   },
   "build": {
     "appId": "com.nobitv.desktop",
@@ -36,6 +37,7 @@
       "package.json"
     ],
     "asar": true,
+    "afterPack": "electron/after-pack.cjs",
     "asarUnpack": [
       "electron/api-handlers.mjs"
     ],

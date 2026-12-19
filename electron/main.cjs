@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, shell, ipcMain, session } = require("electron");
+const { app, BrowserWindow, Tray, Menu, shell, ipcMain, session, nativeImage } = require("electron");
 const http = require("http");
 const https = require("https");
 const fs = require("fs");
@@ -29,9 +29,20 @@ app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");
 const APP_ROOT = path.resolve(__dirname, "..");
 const DIST_DIR = path.join(APP_ROOT, "app-dist");
 const ICON_PATH = path.join(APP_ROOT, "assets", "nobitv-logo.ico");
+const ICON_PNG_PATH = path.join(APP_ROOT, "assets", "icon-256.png");
 const DESKTOP_CSS_PATH = path.join(__dirname, "desktop-theme.css");
 const DESKTOP_SHELL_PATH = path.join(__dirname, "desktop-shell.js");
 const PREFERRED_PORT = 47820;
+
+function getAppNativeIcon() {
+  for (const candidate of [ICON_PATH, ICON_PNG_PATH]) {
+    if (fs.existsSync(candidate)) {
+      const img = nativeImage.createFromPath(candidate);
+      if (!img.isEmpty()) return img;
+    }
+  }
+  return undefined;
+}
 
 function getLiveDistDir() {
   return path.join(app.getPath("userData"), "live-app-dist");
@@ -311,9 +322,10 @@ function startLocalServer() {
 }
 
 function createTray() {
-  if (!fs.existsSync(ICON_PATH)) return;
+  const appIcon = getAppNativeIcon();
+  if (!appIcon) return;
   try {
-    tray = new Tray(ICON_PATH);
+    tray = new Tray(appIcon);
     tray.setToolTip("NOBI TV");
     const menu = Menu.buildFromTemplate([
       {
@@ -378,6 +390,8 @@ function createTray() {
 function createWindow(origin) {
   const state = loadWindowState();
 
+  const appIcon = getAppNativeIcon();
+
   mainWindow = new BrowserWindow({
     x: state.x,
     y: state.y,
@@ -386,7 +400,7 @@ function createWindow(origin) {
     minWidth: 420,
     minHeight: 540,
     title: "NOBI TV",
-    icon: fs.existsSync(ICON_PATH) ? ICON_PATH : undefined,
+    icon: appIcon || ICON_PATH,
     backgroundColor: "#050507",
     frame: false,
     titleBarStyle: "hidden",
@@ -402,6 +416,12 @@ function createWindow(origin) {
       backgroundThrottling: false,
     },
   });
+
+  if (appIcon) {
+    try {
+      mainWindow.setIcon(appIcon);
+    } catch {}
+  }
 
   if (state.isMaximized) {
     mainWindow.maximize();

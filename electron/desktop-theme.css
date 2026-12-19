@@ -29,11 +29,17 @@ body {
   padding-top: var(--nobi-titlebar-h) !important;
 }
 
-/* Push fixed top navbars/headers cleanly below the native custom titlebar */
+/* Push fixed top navbars/headers & right-hand drawers cleanly below the native custom titlebar */
 body > #root > div > nav,
 body nav.fixed.top-0,
 header.fixed.top-0 {
   top: var(--nobi-titlebar-h) !important;
+}
+
+.fixed.inset-y-0.right-0,
+.fixed.inset-y-0.left-0 {
+  top: var(--nobi-titlebar-h) !important;
+  height: calc(100vh - var(--nobi-titlebar-h)) !important;
 }
 
 /* Adjust Music full-screen container height so bottom player sits cleanly */

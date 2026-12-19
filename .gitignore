@@ -1,0 +1,15 @@
+# Dependencies
+node_modules/
+
+# Unpacked build artifacts (keep release scripts & docs clean; upload EXEs & ZIP via GitHub Releases)
+release/win-unpacked/
+release/*.blockmap
+release/builder-debug.yml
+release/builder-effective-config.yaml
+release/*.exe
+release/*.zip
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db

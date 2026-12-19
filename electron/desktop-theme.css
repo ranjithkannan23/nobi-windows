@@ -1,0 +1,403 @@
+/* ==========================================================================
+   NOBI TV Desktop — Professional Windows 10/11 Fluent UI & Liquid Motion CSS
+   Designed for high-refresh (120Hz / 144Hz / 240Hz / 300Hz) GPU compositing
+   ========================================================================== */
+
+:root {
+  --nobi-titlebar-h: 38px;
+  --nobi-liquid-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --nobi-spring-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --nobi-bg: #050507;
+  --nobi-surface: rgba(14, 15, 22, 0.78);
+  --nobi-border: rgba(255, 255, 255, 0.075);
+  --nobi-border-strong: rgba(255, 255, 255, 0.14);
+  --nobi-accent: #e50914;
+}
+
+/* Base high-refresh rendering & crisp typography */
+html,
+body {
+  background-color: var(--nobi-bg) !important;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+}
+
+body {
+  padding-top: var(--nobi-titlebar-h) !important;
+}
+
+/* Push fixed top navbars/headers cleanly below the native custom titlebar */
+body > #root > div > nav,
+body nav.fixed.top-0,
+header.fixed.top-0 {
+  top: var(--nobi-titlebar-h) !important;
+}
+
+/* Adjust Music full-screen container height so bottom player sits cleanly */
+.h-screen.w-screen {
+  height: calc(100vh - var(--nobi-titlebar-h)) !important;
+}
+
+/* Fixed modals / fullscreen overlays stay neatly below titlebar unless fullscreen */
+html.nobi-is-fullscreen {
+  --nobi-titlebar-h: 0px;
+}
+
+html.nobi-is-fullscreen #nobi-win-titlebar {
+  transform: translate3d(0, -100%, 0);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* --------------------------------------------------------------------------
+   Custom Windows 11 Fluent Titlebar
+   -------------------------------------------------------------------------- */
+#nobi-win-titlebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--nobi-titlebar-h);
+  z-index: 2147483647;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0 0 12px;
+  background: rgba(5, 5, 8, 0.84);
+  backdrop-filter: saturate(180%) blur(26px);
+  -webkit-backdrop-filter: saturate(180%) blur(26px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  -webkit-app-region: drag;
+  user-select: none;
+  font-family: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+  color: rgba(255, 255, 255, 0.92);
+  transition: transform 280ms var(--nobi-liquid-ease), opacity 220ms var(--nobi-liquid-ease);
+  transform: translate3d(0, 0, 0);
+  will-change: transform, opacity;
+}
+
+#nobi-win-titlebar .nobi-tb-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  -webkit-app-region: no-drag;
+}
+
+#nobi-win-titlebar .nobi-tb-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 10px;
+  margin-right: 4px;
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  -webkit-app-region: no-drag;
+  cursor: pointer;
+}
+
+#nobi-win-titlebar .nobi-tb-brand img {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  box-shadow: 0 2px 8px rgba(229, 9, 20, 0.35);
+}
+
+#nobi-win-titlebar .nobi-tb-brand span {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #ffffff;
+}
+
+#nobi-win-titlebar .nobi-tb-navbtn {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.62);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 140ms var(--nobi-liquid-ease),
+              color 140ms var(--nobi-liquid-ease),
+              transform 120ms var(--nobi-spring-ease);
+}
+
+#nobi-win-titlebar .nobi-tb-navbtn:hover {
+  background: rgba(255, 255, 255, 0.085);
+  color: #ffffff;
+}
+
+#nobi-win-titlebar .nobi-tb-navbtn:active {
+  transform: scale(0.92);
+}
+
+#nobi-win-titlebar .nobi-tb-pills {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  margin-left: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+#nobi-win-titlebar .nobi-tb-pill {
+  height: 22px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 180ms var(--nobi-liquid-ease),
+              color 180ms var(--nobi-liquid-ease),
+              transform 140ms var(--nobi-spring-ease);
+}
+
+#nobi-win-titlebar .nobi-tb-pill:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.07);
+}
+
+#nobi-win-titlebar .nobi-tb-pill.active {
+  background: rgba(255, 255, 255, 0.96);
+  color: #09090b;
+  font-weight: 700;
+  box-shadow: 0 2px 10px rgba(255, 255, 255, 0.16);
+}
+
+#nobi-win-titlebar .nobi-tb-center {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 12px;
+  font-size: 11px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.48);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#nobi-win-titlebar .nobi-hz-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  -webkit-app-region: no-drag;
+}
+
+#nobi-win-titlebar .nobi-hz-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.75);
+}
+
+#nobi-win-titlebar .nobi-win-controls {
+  display: flex;
+  align-items: stretch;
+  height: 100%;
+  -webkit-app-region: no-drag;
+}
+
+#nobi-win-titlebar .nobi-win-btn {
+  width: 46px;
+  height: 100%;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.78);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+#nobi-win-titlebar .nobi-win-btn:hover {
+  background: rgba(255, 255, 255, 0.09);
+  color: #ffffff;
+}
+
+#nobi-win-titlebar .nobi-win-btn.nobi-win-close:hover {
+  background: #e81123;
+  color: #ffffff;
+}
+
+#nobi-win-titlebar .nobi-win-btn:active {
+  filter: brightness(0.85);
+}
+
+@media (max-width: 780px) {
+  #nobi-win-titlebar .nobi-tb-pills,
+  #nobi-win-titlebar .nobi-tb-center {
+    display: none !important;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Ultra-Sleek Fluent Desktop Scrollbars (Replaces harsh/red scrollbars)
+   -------------------------------------------------------------------------- */
+*::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  transition: background-color 160ms var(--nobi-liquid-ease);
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.3);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* --------------------------------------------------------------------------
+   Liquid 300Hz GPU-Composited Transitions & Micro-Interactions
+   -------------------------------------------------------------------------- */
+button,
+a,
+[role="button"],
+input,
+select {
+  transition-timing-function: var(--nobi-liquid-ease);
+}
+
+button:active:not(#nobi-win-titlebar button),
+[role="button"]:active {
+  transition-duration: 90ms !important;
+}
+
+/* Elevate interactive media cards smoothly on GPU layer */
+.group:hover img {
+  will-change: transform;
+}
+
+/* Soft glass refinement across cards & panels */
+main,
+aside,
+header,
+footer,
+nav {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+/* Smooth GPU-composited scrolling */
+html,
+main,
+[class*="overflow-y-auto"],
+[class*="overflow-x-auto"] {
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Refined selection highlight */
+::selection {
+  background: rgba(229, 9, 20, 0.35);
+  color: #ffffff;
+}
+
+/* Hide redundant floating bottom-edge artifacts on desktop */
+html:not(.nobi-is-fullscreen) .nobi-app-scroll-pad {
+  padding-bottom: 12px;
+}
+
+/* --------------------------------------------------------------------------
+   Titlebar Update Pill & In-App Update Modal
+   -------------------------------------------------------------------------- */
+#nobi-win-titlebar .nobi-update-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  background: rgba(16, 185, 129, 0.14);
+  color: #6ee7b7;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+  transition: background-color 160ms var(--nobi-liquid-ease),
+              transform 120ms var(--nobi-spring-ease);
+}
+
+#nobi-win-titlebar .nobi-update-pill:hover {
+  background: rgba(16, 185, 129, 0.28);
+  color: #ffffff;
+}
+
+#nobi-update-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483646;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(10px);
+  font-family: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+#nobi-update-modal .nobi-upd-card {
+  width: 100%;
+  max-width: 440px;
+  border-radius: 20px;
+  background: rgba(14, 16, 24, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.9);
+  padding: 22px;
+  color: #ffffff;
+}
+
+#nobi-update-modal .nobi-upd-btn {
+  border: none;
+  border-radius: 999px;
+  padding: 9px 16px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 120ms ease, filter 120ms ease;
+}
+
+#nobi-update-modal .nobi-upd-btn:active {
+  transform: scale(0.96);
+}

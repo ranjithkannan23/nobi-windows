@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Grand Theft Auto: Vice City - StreamFlix NOBI Edition</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: #0b0d19;
+      color: #fff;
+      font-family: 'Tahoma', 'Segoe UI', sans-serif;
+      overflow: hidden;
+    }
+
+    #game-container {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at center, #1b153b 0%, #080711 100%);
+    }
+
+    /* WebGL Canvas */
+    #canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      display: none;
+      background-color: #000;
+      cursor: crosshair;
+    }
+
+    body.gameIsStarted #canvas {
+      display: block;
+      z-index: 10;
+    }
+
+    /* Welcome / Launcher Card */
+    #launcher-card {
+      position: relative;
+      z-index: 20;
+      width: 90%;
+      max-width: 520px;
+      background: rgba(18, 16, 36, 0.95);
+      border: 2px solid #ff2a8d;
+      box-shadow: 0 0 35px rgba(255, 42, 141, 0.35), 0 0 15px rgba(0, 229, 255, 0.25);
+      border-radius: 12px;
+      padding: 28px 24px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .vc-badge {
+      font-size: 11px;
+      letter-spacing: 2px;
+      color: #00e5ff;
+      text-transform: uppercase;
+      font-weight: bold;
+      background: rgba(0, 229, 255, 0.1);
+      padding: 4px 12px;
+      border-radius: 20px;
+      border: 1px solid rgba(0, 229, 255, 0.3);
+    }
+
+    .vc-logo {
+      font-size: 32px;
+      font-weight: 900;
+      font-style: italic;
+      letter-spacing: 1px;
+      background: linear-gradient(180deg, #ff60b0 0%, #ff0077 50%, #990048 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      text-shadow: 0 0 20px rgba(255, 0, 119, 0.5);
+      line-height: 1.1;
+    }
+
+    .vc-sub {
+      font-size: 12px;
+      color: #aaa;
+      line-height: 1.4;
+    }
+
+    /* Progress Bar */
+    #progress-wrap {
+      width: 100%;
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .progress-bar-bg {
+      width: 100%;
+      height: 12px;
+      background: #111;
+      border-radius: 6px;
+      overflow: hidden;
+      border: 1px solid #333;
+    }
+
+    #progress-fill {
+      width: 0%;
+      height: 100%;
+      background: linear-gradient(90deg, #ff0077, #00e5ff);
+      border-radius: 6px;
+      transition: width 0.15s ease-out;
+    }
+
+    #progress-text {
+      font-size: 11px;
+      color: #00e5ff;
+      font-family: monospace;
+      font-weight: bold;
+    }
+
+    /* Action Buttons */
+    .btn-action {
+      background: linear-gradient(180deg, #ff2a8d 0%, #b80058 100%);
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 12px 28px;
+      font-size: 14px;
+      font-weight: bold;
+      letter-spacing: 1px;
+      cursor: pointer;
+      box-shadow: 0 4px 15px rgba(255, 42, 141, 0.4);
+      transition: transform 0.1s, filter 0.15s;
+    }
+
+    .btn-action:hover {
+      filter: brightness(1.15);
+      transform: translateY(-1px);
+    }
+
+    .btn-action:active {
+      transform: translateY(1px);
+      filter: brightness(0.9);
+    }
+
+    #btn-play {
+      display: none;
+      background: linear-gradient(180deg, #00e5ff 0%, #0088aa 100%);
+      box-shadow: 0 4px 15px rgba(0, 229, 255, 0.5);
+      color: #000;
+      font-size: 15px;
+      animation: pulse 1.5s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.04); }
+    }
+
+    /* Controls Pills */
+    .controls-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px 12px;
+      text-align: left;
+      font-size: 10.5px;
+      color: #bbb;
+      background: rgba(0, 0, 0, 0.4);
+      padding: 10px 14px;
+      border-radius: 8px;
+      width: 100%;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .controls-grid strong {
+      color: #ff60b0;
+    }
+
+    /* In-game Floating Bar */
+    #hud-bar {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      z-index: 100;
+      display: none;
+      align-items: center;
+      gap: 6px;
+    }
+
+    body.gameIsStarted #hud-bar {
+      display: flex;
+    }
+
+    .hud-btn {
+      background: rgba(0, 0, 0, 0.7);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      color: #fff;
+      font-size: 11px;
+      font-weight: bold;
+      padding: 4px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      backdrop-filter: blur(4px);
+    }
+
+    .hud-btn:hover {
+      background: rgba(255, 42, 141, 0.8);
+      border-color: #ff2a8d;
+    }
+
+    .hud-btn-skip {
+      background: linear-gradient(135deg, #ff0077 0%, #b80058 100%) !important;
+      border-color: #ff60b0 !important;
+      color: #fff !important;
+      font-weight: 800 !important;
+      box-shadow: 0 0 10px rgba(255, 0, 119, 0.6);
+      animation: skipPulse 2s infinite alternate;
+    }
+
+    @keyframes skipPulse {
+      0% { box-shadow: 0 0 6px rgba(255, 0, 119, 0.5); }
+      100% { box-shadow: 0 0 16px rgba(255, 0, 119, 0.95); }
+    }
+
+    /* Hidden cheat input to capture typing */
+    #cheat-input {
+      position: absolute;
+      top: -100px;
+      left: -100px;
+      opacity: 0;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="game-container">
+    <!-- WebGL Canvas for 3D Game Engine -->
+    <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+
+    <!-- In-Game Quick Action Bar -->
+    <div id="hud-bar">
+      <button class="hud-btn hud-btn-skip" onclick="skipCutscene()" title="Skip Cutscene / Dialogues (or press Space / Enter)">⏩ Skip Cutscene [Space]</button>
+      <button id="btn-sound" class="hud-btn" onclick="toggleAudioPrompt()" title="Click to ensure game audio is unmuted">🔊 Sound: ON</button>
+      <button class="hud-btn" onclick="toggleFullscreen()">⛶ Fullscreen</button>
+      <button class="hud-btn" onclick="location.reload()">🔄 Restart</button>
+    </div>
+
+    <!-- Hidden keyboard proxy for cheats -->
+    <input id="cheat-input" type="text" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false" />
+
+    <!-- Welcome / Pre-launch Card -->
+    <div id="launcher-card">
+      <div class="vc-badge">NOBI TV • NATIVE WEB PORT</div>
+      <h1 class="vc-logo">GRAND THEFT AUTO<br>VICE CITY</h1>
+      <p class="vc-sub">
+        Full 3D game running solely on your browser via WebAssembly & WebGL2.<br>
+        Save states are preserved automatically in your browser.
+      </p>
+
+      <!-- Action Button: Start Download -->
+      <button id="btn-start" class="btn-action" onclick="initGame()">
+        START VICE CITY
+      </button>
+
+      <!-- Real Downloading Progress -->
+      <div id="progress-wrap">
+        <div class="progress-bar-bg">
+          <div id="progress-fill"></div>
+        </div>
+        <div id="progress-text">Downloading game assets: 0%</div>
+      </div>
+
+      <!-- Play Button (Appears once 100% loaded) -->
+      <button id="btn-play" class="btn-action" onclick="launchGame()">
+        ▶ CLICK TO PLAY
+      </button>
+
+      <!-- Controls Guide -->
+      <div class="controls-grid">
+        <div><strong>WASD</strong>: Move / Steer</div>
+        <div><strong>SPACE</strong>: Jump / Handbrake</div>
+        <div><strong>ENTER / F</strong>: Enter / Exit Car</div>
+        <div><strong>L-CLICK</strong>: Shoot / Punch</div>
+        <div><strong>R-CLICK</strong>: Aim Weapon</div>
+        <div><strong>SHIFT</strong>: Sprint</div>
+        <div><strong>Q / E / WHEEL</strong>: Switch Weapon</div>
+        <div><strong>ESC</strong>: Pause Menu / Cursor</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Game Scripts -->
+  <script src="assets/js/GamepadEmulator.js"></script>
+  <script src="assets/js/idbfs.js"></script>
+  <script src="assets/js/game.js"></script>
+
+  <script>
+    let isStarted = false;
+
+    // Global WebAudio unlocker
+    function unlockAudio() {
+      if (typeof window.resumeViceCityAudio === 'function') {
+        window.resumeViceCityAudio();
+      }
+      if (window.__viceCityAudioContexts) {
+        for (const ctx of window.__viceCityAudioContexts) {
+          if (ctx && ctx.state === 'suspended') {
+            ctx.resume().catch(() => {});
+          }
+        }
+      }
+      if (window.AL && window.AL.contexts) {
+        for (const id in window.AL.contexts) {
+          const c = window.AL.contexts[id];
+          if (c && c.audioCtx && c.audioCtx.state === 'suspended') {
+            c.audioCtx.resume().catch(() => {});
+          }
+        }
+      }
+      const btn = document.getElementById('btn-sound');
+      if (btn) btn.innerText = '🔊 Sound: ACTIVE';
+    }
+
+    function toggleAudioPrompt() {
+      unlockAudio();
+      const btn = document.getElementById('btn-sound');
+      if (btn) {
+        btn.style.borderColor = '#00e5ff';
+        btn.innerText = '🔊 Sound: ACTIVE ✓';
+        setTimeout(() => {
+          btn.style.borderColor = 'rgba(255, 255, 255, 0.25)';
+        }, 1500);
+      }
+    }
+
+    // Attach unlocker to all user gestures
+    ['click', 'keydown', 'mousedown', 'pointerdown', 'touchstart'].forEach(ev => {
+      window.addEventListener(ev, unlockAudio, { passive: true });
+      document.addEventListener(ev, unlockAudio, { passive: true });
+    });
+
+    function initGame() {
+      if (isStarted) return;
+      isStarted = true;
+
+      unlockAudio();
+
+      document.getElementById('btn-start').style.display = 'none';
+      document.getElementById('progress-wrap').style.display = 'flex';
+
+      window.VCSKY = window.VCSKY || {};
+      window.VCSKY.activeMods = [];
+
+      window.VCSKY.onProgress = function(percent) {
+        const fill = document.getElementById('progress-fill');
+        const text = document.getElementById('progress-text');
+        if (fill) fill.style.width = percent + '%';
+        if (text) text.innerText = 'Downloading game assets: ' + percent + '%';
+      };
+
+      window.VCSKY.onReady = function() {
+        document.getElementById('progress-wrap').style.display = 'none';
+        document.getElementById('btn-play').style.display = 'inline-block';
+      };
+
+      // Trigger engine download & boot
+      if (typeof window.VCSKY.start === 'function') {
+        window.VCSKY.start();
+      }
+    }
+
+    function launchGame() {
+      unlockAudio();
+
+      document.getElementById('launcher-card').style.display = 'none';
+      document.body.classList.add('gameIsStarted');
+
+      if (window.VCSKY && typeof window.VCSKY.launchGame === 'function') {
+        window.VCSKY.launchGame();
+      }
+
+      // Lock mouse cursor to canvas on click
+      const canvas = document.getElementById('canvas');
+      if (canvas) {
+        canvas.addEventListener('click', () => {
+          unlockAudio();
+          canvas.focus();
+          if (canvas.requestPointerLock && document.pointerLockElement !== canvas) {
+            canvas.requestPointerLock();
+          }
+        });
+        setTimeout(() => {
+          canvas.focus();
+        }, 300);
+      }
+    }
+
+    function skipCutscene() {
+      unlockAudio();
+      const canvas = document.getElementById('canvas');
+      if (canvas) {
+        canvas.focus();
+        try {
+          if (canvas.requestPointerLock && document.pointerLockElement !== canvas) {
+            canvas.requestPointerLock();
+          }
+        } catch (e) {}
+      }
+      window.focus();
+
+      // Dispatch Space, Enter, and F keys to trigger cutscene skip in reVC engine
+      const keys = [
+        { key: ' ', code: 'Space', keyCode: 32, which: 32 },
+        { key: 'Enter', code: 'Enter', keyCode: 13, which: 13 },
+        { key: 'f', code: 'KeyF', keyCode: 70, which: 70 }
+      ];
+
+      keys.forEach(k => {
+        ['keydown', 'keyup'].forEach(type => {
+          const ev = new KeyboardEvent(type, {
+            key: k.key,
+            code: k.code,
+            keyCode: k.keyCode,
+            which: k.which,
+            bubbles: true,
+            cancelable: true
+          });
+          canvas?.dispatchEvent(ev);
+          window.dispatchEvent(ev);
+          document.dispatchEvent(ev);
+        });
+      });
+    }
+    window.skipCutscene = skipCutscene;
+
+    // Global listener to keep canvas focused on clicks and keys
+    window.addEventListener('click', () => {
+      if (document.body.classList.contains('gameIsStarted')) {
+        const canvas = document.getElementById('canvas');
+        if (canvas) canvas.focus();
+      }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (document.body.classList.contains('gameIsStarted')) {
+        const canvas = document.getElementById('canvas');
+        if (canvas && document.activeElement !== canvas) {
+          canvas.focus();
+        }
+      }
+    });
+
+    function toggleFullscreen() {
+      unlockAudio();
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      } else {
+        document.exitFullscreen().catch(() => {});
+      }
+    }
+  </script>
+</body>
+</html>
+

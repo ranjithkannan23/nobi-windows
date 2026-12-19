@@ -1,0 +1,714 @@
+const { app, BrowserWindow, Tray, Menu, shell, ipcMain, session } = require("electron");
+const http = require("http");
+const https = require("https");
+const fs = require("fs");
+const path = require("path");
+const { pathToFileURL } = require("url");
+const { Readable } = require("stream");
+
+const GITHUB_REPO = "ranjithkannan23/nobitv-window";
+const GITHUB_RELEASES_API = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;
+const GITHUB_VERSION_RAW = `https://raw.githubusercontent.com/${GITHUB_REPO}/main/version.json`;
+const GITHUB_REPO_URL = `https://github.com/${GITHUB_REPO}`;
+
+// Windows taskbar grouping & AppUserModelID for Windows 10 & 11
+app.setAppUserModelId("com.nobitv.desktop");
+
+// High-refresh (120Hz / 144Hz / 240Hz / 300Hz) GPU compositor & smooth media flags
+app.commandLine.appendSwitch("enable-gpu-rasterization");
+app.commandLine.appendSwitch("enable-zero-copy");
+app.commandLine.appendSwitch("enable-accelerated-2d-canvas");
+app.commandLine.appendSwitch("ignore-gpu-blocklist");
+app.commandLine.appendSwitch("force-high-performance-gpu");
+app.commandLine.appendSwitch("enable-smooth-scrolling");
+app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");
+
+const APP_ROOT = path.resolve(__dirname, "..");
+const DIST_DIR = path.join(APP_ROOT, "app-dist");
+const ICON_PATH = path.join(APP_ROOT, "assets", "nobitv-logo.ico");
+const DESKTOP_CSS_PATH = path.join(__dirname, "desktop-theme.css");
+const DESKTOP_SHELL_PATH = path.join(__dirname, "desktop-shell.js");
+const PREFERRED_PORT = 47820;
+
+const MIME_TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".mjs": "application/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".svg": "image/svg+xml",
+  ".ico": "image/x-icon",
+  ".webp": "image/webp",
+  ".woff": "font/woff",
+  ".woff2": "font/woff2",
+  ".ttf": "font/ttf",
+  ".otf": "font/otf",
+  ".mp3": "audio/mpeg",
+  ".mp4": "video/mp4",
+  ".m4a": "audio/mp4",
+  ".flac": "audio/flac",
+  ".wav": "audio/wav",
+  ".ogg": "audio/ogg",
+  ".webm": "video/webm",
+  ".xml": "application/xml; charset=utf-8",
+  ".txt": "text/plain; charset=utf-8",
+  ".wasm": "application/wasm",
+  ".map": "application/json",
+};
+
+let mainWindow = null;
+let tray = null;
+let localServer = null;
+let serverOrigin = "";
+let apiHandlers = null;
+
+function getWindowStatePath() {
+  return path.join(app.getPath("userData"), "window-state.json");
+}
+
+function loadWindowState() {
+  try {
+    const raw = fs.readFileSync(getWindowStatePath(), "utf8");
+    const state = JSON.parse(raw);
+    if (state && typeof state.width === "number" && typeof state.height === "number") {
+      return state;
+    }
+  } catch {
+    // Use defaults
+  }
+  return { width: 1366, height: 840, isMaximized: false };
+}
+
+function saveWindowState(win) {
+  if (!win || win.isDestroyed()) return;
+  try {
+    const isMaximized = win.isMaximized();
+    const bounds = win.getNormalBounds();
+    fs.writeFileSync(
+      getWindowStatePath(),
+      JSON.stringify({ ...bounds, isMaximized }),
+      "utf8"
+    );
+  } catch {
+    // Ignore write failures
+  }
+}
+
+async function loadApiHandlers() {
+  if (apiHandlers) return apiHandlers;
+  try {
+    // When packaged inside asar, unpacked module lives in app.asar.unpacked
+    let handlerPath = path.join(__dirname, "api-handlers.mjs");
+    if (handlerPath.includes("app.asar")) {
+      const unpacked = handlerPath.replace("app.asar", "app.asar.unpacked");
+      if (fs.existsSync(unpacked)) {
+        handlerPath = unpacked;
+      }
+    }
+    if (fs.existsSync(handlerPath)) {
+      apiHandlers = await import(pathToFileURL(handlerPath).href);
+    }
+  } catch (err) {
+    console.error("[NOBI TV] Failed to load API handlers:", err);
+  }
+  return apiHandlers;
+}
+
+async function readNodeRequestBody(req) {
+  if (req.method === "GET" || req.method === "HEAD") return undefined;
+  const chunks = [];
+  for await (const chunk of req) {
+    chunks.push(chunk);
+  }
+  return chunks.length > 0 ? Buffer.concat(chunks) : undefined;
+}
+
+async function handleApiRoute(req, res, port) {
+  const handlers = await loadApiHandlers();
+  if (!handlers) {
+    res.writeHead(502, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ success: false, error: "Embedded API handlers unavailable" }));
+    return;
+  }
+
+  try {
+    const fullUrl = `http://127.0.0.1:${port}${req.url}`;
+    const body = await readNodeRequestBody(req);
+    const webReq = new Request(fullUrl, {
+      method: req.method,
+      headers: req.headers,
+      body,
+    });
+
+    let webRes;
+    if (req.url.startsWith("/api/scraper") || req.url.startsWith("/api/stream")) {
+      webRes = await handlers.handleStreamScraperRequest(webReq);
+    } else if (req.url.startsWith("/api/music")) {
+      webRes = await handlers.handleMusicProxyRequest(webReq);
+    } else {
+      res.writeHead(404, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: "API route not found" }));
+      return;
+    }
+
+    res.statusCode = webRes.status;
+    webRes.headers.forEach((value, key) => {
+      try {
+        res.setHeader(key, value);
+      } catch {
+        // Skip restricted headers
+      }
+    });
+
+    if (webRes.body) {
+      const nodeStream = Readable.fromWeb(webRes.body);
+      nodeStream.on("error", () => {
+        if (!res.headersSent) res.statusCode = 502;
+        res.end();
+      });
+      nodeStream.pipe(res);
+    } else {
+      res.end();
+    }
+  } catch (err) {
+    console.error("[NOBI TV] API error:", err);
+    if (!res.headersSent) {
+      res.writeHead(502, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ success: false, error: err?.message || "API proxy error" }));
+    } else {
+      res.end();
+    }
+  }
+}
+
+function serveStaticFile(req, res) {
+  const urlPath = (req.url || "/").split("?")[0];
+  let safePath;
+  try {
+    safePath = path.normalize(decodeURIComponent(urlPath)).replace(/^(\.\.[/\\])+/, "");
+  } catch {
+    safePath = "/";
+  }
+
+  let filePath = path.join(DIST_DIR, safePath === "/" ? "index.html" : safePath);
+
+  // Prevent path traversal outside DIST_DIR
+  if (!filePath.startsWith(DIST_DIR)) {
+    res.writeHead(403);
+    res.end("Forbidden");
+    return;
+  }
+
+  if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) {
+    filePath = path.join(filePath, "index.html");
+  }
+
+  // SPA fallback for BrowserRouter routes without file extensions
+  if (!fs.existsSync(filePath)) {
+    if (!path.extname(safePath)) {
+      filePath = path.join(DIST_DIR, "index.html");
+    } else {
+      res.writeHead(404);
+      res.end("Not Found");
+      return;
+    }
+  }
+
+  const ext = path.extname(filePath).toLowerCase();
+  const contentType = MIME_TYPES[ext] || "application/octet-stream";
+
+  res.writeHead(200, {
+    "Content-Type": contentType,
+    "Cache-Control": ext === ".html" ? "no-cache" : "public, max-age=86400",
+  });
+  fs.createReadStream(filePath).pipe(res);
+}
+
+function startLocalServer() {
+  return new Promise((resolve, reject) => {
+    const server = http.createServer((req, res) => {
+      const reqUrl = req.url || "/";
+      if (
+        reqUrl.startsWith("/api/music") ||
+        reqUrl.startsWith("/api/scraper") ||
+        reqUrl.startsWith("/api/stream")
+      ) {
+        const addr = server.address();
+        const port = typeof addr === "object" && addr ? addr.port : PREFERRED_PORT;
+        void handleApiRoute(req, res, port);
+        return;
+      }
+      serveStaticFile(req, res);
+    });
+
+    server.on("error", (err) => {
+      if (err.code === "EADDRINUSE") {
+        // Fallback to any free local port if PREFERRED_PORT is taken
+        server.listen(0, "127.0.0.1");
+      } else {
+        reject(err);
+      }
+    });
+
+    server.on("listening", () => {
+      const addr = server.address();
+      const port = typeof addr === "object" && addr ? addr.port : PREFERRED_PORT;
+      serverOrigin = `http://127.0.0.1:${port}`;
+      localServer = server;
+      resolve(serverOrigin);
+    });
+
+    server.listen(PREFERRED_PORT, "127.0.0.1");
+  });
+}
+
+function createTray() {
+  if (!fs.existsSync(ICON_PATH)) return;
+  try {
+    tray = new Tray(ICON_PATH);
+    tray.setToolTip("NOBI TV");
+    const menu = Menu.buildFromTemplate([
+      {
+        label: "Open NOBI TV",
+        click: () => {
+          if (mainWindow) {
+            if (mainWindow.isMinimized()) mainWindow.restore();
+            mainWindow.show();
+            mainWindow.focus();
+          }
+        },
+      },
+      {
+        label: "Listen Music",
+        click: () => {
+          if (mainWindow) {
+            mainWindow.show();
+            mainWindow.focus();
+            mainWindow.loadURL(`${serverOrigin}/music`);
+          }
+        },
+      },
+      { type: "separator" },
+      {
+        label: "Reload App",
+        click: () => mainWindow?.reload(),
+      },
+      {
+        label: "Check for Updates...",
+        click: async () => {
+          const info = await checkForGitHubUpdate();
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.show();
+            mainWindow.focus();
+            mainWindow.webContents.send("nobitv:update-result", info);
+          }
+        },
+      },
+      {
+        label: "Toggle Fullscreen (F11)",
+        click: () => mainWindow?.setFullScreen(!mainWindow.isFullScreen()),
+      },
+      { type: "separator" },
+      {
+        label: "Quit NOBI TV",
+        click: () => app.quit(),
+      },
+    ]);
+    tray.setContextMenu(menu);
+    tray.on("double-click", () => {
+      if (mainWindow) {
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.show();
+        mainWindow.focus();
+      }
+    });
+  } catch (err) {
+    console.warn("[NOBI TV] Tray setup skipped:", err);
+  }
+}
+
+function createWindow(origin) {
+  const state = loadWindowState();
+
+  mainWindow = new BrowserWindow({
+    x: state.x,
+    y: state.y,
+    width: Math.max(960, state.width),
+    height: Math.max(600, state.height),
+    minWidth: 420,
+    minHeight: 540,
+    title: "NOBI TV",
+    icon: fs.existsSync(ICON_PATH) ? ICON_PATH : undefined,
+    backgroundColor: "#050507",
+    frame: false,
+    titleBarStyle: "hidden",
+    autoHideMenuBar: true,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.cjs"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+      sandbox: false,
+      backgroundThrottling: false,
+    },
+  });
+
+  if (state.isMaximized) {
+    mainWindow.maximize();
+  }
+
+  // Inject native Fluent Design titlebar & liquid 300Hz desktop theme
+  const injectDesktopUi = async () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    try {
+      if (fs.existsSync(DESKTOP_CSS_PATH)) {
+        const css = fs.readFileSync(DESKTOP_CSS_PATH, "utf8");
+        await mainWindow.webContents.insertCSS(css, { cssOrigin: "author" });
+      }
+      if (fs.existsSync(DESKTOP_SHELL_PATH)) {
+        const script = fs.readFileSync(DESKTOP_SHELL_PATH, "utf8");
+        await mainWindow.webContents.executeJavaScript(script, true);
+      }
+    } catch (err) {
+      console.warn("[NOBI TV] Desktop shell inject warning:", err?.message || err);
+    }
+  };
+
+  mainWindow.webContents.on("did-finish-load", () => {
+    void injectDesktopUi();
+  });
+
+  // Push native maximize / restore / fullscreen events to custom titlebar
+  mainWindow.on("maximize", () => {
+    mainWindow?.webContents.send("nobitv:maximize-changed", true);
+    saveWindowState(mainWindow);
+  });
+  mainWindow.on("unmaximize", () => {
+    mainWindow?.webContents.send("nobitv:maximize-changed", false);
+    saveWindowState(mainWindow);
+  });
+  mainWindow.on("enter-full-screen", () => {
+    mainWindow?.webContents.send("nobitv:fullscreen-changed", true);
+  });
+  mainWindow.on("leave-full-screen", () => {
+    mainWindow?.webContents.send("nobitv:fullscreen-changed", false);
+  });
+
+  // Smooth reveal once ready to paint
+  mainWindow.once("ready-to-show", () => {
+    mainWindow?.show();
+  });
+
+  // Persist window geometry
+  mainWindow.on("resize", () => saveWindowState(mainWindow));
+  mainWindow.on("move", () => saveWindowState(mainWindow));
+  mainWindow.on("close", () => saveWindowState(mainWindow));
+
+  // Keyboard shortcuts (F11 Fullscreen, F5/Ctrl+R Reload, Alt+Arrows Back/Forward, Ctrl+Shift+I DevTools)
+  mainWindow.webContents.on("before-input-event", (event, input) => {
+    if (input.type !== "keyDown") return;
+    if (input.key === "F11") {
+      event.preventDefault();
+      mainWindow?.setFullScreen(!mainWindow.isFullScreen());
+    } else if (input.key === "F5" || (input.control && input.key.toLowerCase() === "r")) {
+      event.preventDefault();
+      mainWindow?.reload();
+    } else if (input.control && input.shift && input.key.toLowerCase() === "i") {
+      event.preventDefault();
+      mainWindow?.webContents.toggleDevTools();
+    } else if (input.alt && input.key === "ArrowLeft") {
+      if (mainWindow?.webContents.navigationHistory.canGoBack()) {
+        mainWindow.webContents.navigationHistory.goBack();
+      }
+    } else if (input.alt && input.key === "ArrowRight") {
+      if (mainWindow?.webContents.navigationHistory.canGoForward()) {
+        mainWindow.webContents.navigationHistory.goForward();
+      }
+    }
+  });
+
+  // Handle popups / external links cleanly
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith(origin) || url.includes("accounts.google.com") || url.includes("supabase.co")) {
+      return { action: "allow" };
+    }
+    shell.openExternal(url).catch(() => {});
+    return { action: "deny" };
+  });
+
+  // Clean permission handling for media playback, fullscreen & clipboard
+  session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
+    const allowed = new Set([
+      "media",
+      "fullscreen",
+      "clipboard-read",
+      "clipboard-sanitized-write",
+      "notifications",
+      "pointerLock",
+    ]);
+    callback(allowed.has(permission));
+  });
+
+  mainWindow.loadURL(origin);
+}
+
+// ---------------------------------------------------------------------------
+// Built-in GitHub Release & version.json Auto-Updater
+// ---------------------------------------------------------------------------
+function compareSemver(a, b) {
+  const pa = String(a || "0").replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
+  const pb = String(b || "0").replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length, 3); i++) {
+    const na = pa[i] || 0;
+    const nb = pb[i] || 0;
+    if (na > nb) return 1;
+    if (na < nb) return -1;
+  }
+  return 0;
+}
+
+function fetchJson(url) {
+  return new Promise((resolve, reject) => {
+    const req = https.get(
+      url,
+      {
+        headers: {
+          "User-Agent": `NOBI-TV-Desktop/${app.getVersion()}`,
+          Accept: "application/vnd.github+json",
+        },
+        timeout: 9000,
+      },
+      (res) => {
+        if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+          fetchJson(res.headers.location).then(resolve, reject);
+          res.resume();
+          return;
+        }
+        if (res.statusCode !== 200) {
+          res.resume();
+          reject(new Error(`HTTP ${res.statusCode}`));
+          return;
+        }
+        let data = "";
+        res.setEncoding("utf8");
+        res.on("data", (chunk) => (data += chunk));
+        res.on("end", () => {
+          try {
+            resolve(JSON.parse(data));
+          } catch (e) {
+            reject(e);
+          }
+        });
+      }
+    );
+    req.on("timeout", () => {
+      req.destroy(new Error("Request timed out"));
+    });
+    req.on("error", reject);
+  });
+}
+
+async function checkForGitHubUpdate() {
+  const currentVersion = app.getVersion();
+  // 1. Try GitHub Releases API first (preferred, includes .exe/.zip asset download URLs)
+  try {
+    const rel = await fetchJson(GITHUB_RELEASES_API);
+    const latestTag = String(rel.tag_name || "").replace(/^v/i, "");
+    const assets = Array.isArray(rel.assets) ? rel.assets : [];
+    const installerAsset = assets.find((a) => /setup.*\.exe$/i.test(a.name)) || assets.find((a) => /\.exe$/i.test(a.name));
+    const zipAsset = assets.find((a) => /\.zip$/i.test(a.name));
+
+    if (latestTag) {
+      return {
+        ok: true,
+        currentVersion,
+        latestVersion: latestTag,
+        hasUpdate: compareSemver(latestTag, currentVersion) > 0,
+        notes: rel.body || "New updates and improvements are available.",
+        releaseUrl: rel.html_url || `${GITHUB_REPO_URL}/releases`,
+        installerUrl: installerAsset ? installerAsset.browser_download_url : null,
+        installerName: installerAsset ? installerAsset.name : null,
+        installerSize: installerAsset ? installerAsset.size : 0,
+        zipUrl: zipAsset ? zipAsset.browser_download_url : null,
+        zipName: zipAsset ? zipAsset.name : null,
+        zipSize: zipAsset ? zipAsset.size : 0,
+      };
+    }
+  } catch {
+    // Fallback to version.json on main branch
+  }
+
+  try {
+    const meta = await fetchJson(GITHUB_VERSION_RAW);
+    const latestTag = String(meta.version || "").replace(/^v/i, "");
+    return {
+      ok: true,
+      currentVersion,
+      latestVersion: latestTag || currentVersion,
+      hasUpdate: latestTag ? compareSemver(latestTag, currentVersion) > 0 : false,
+      notes: meta.notes || "Check GitHub for the latest release.",
+      releaseUrl: `${GITHUB_REPO_URL}/releases`,
+      installerUrl: null,
+      installerName: meta.installerName || null,
+      installerSize: 0,
+      zipUrl: null,
+      zipName: meta.portableZipName || null,
+      zipSize: 0,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      currentVersion,
+      latestVersion: currentVersion,
+      hasUpdate: false,
+      error: err?.message || "Unable to reach GitHub",
+      releaseUrl: `${GITHUB_REPO_URL}/releases`,
+    };
+  }
+}
+
+function downloadFileWithProgress(url, destPath, onProgress) {
+  return new Promise((resolve, reject) => {
+    const req = https.get(
+      url,
+      { headers: { "User-Agent": `NOBI-TV-Desktop/${app.getVersion()}` } },
+      (res) => {
+        if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+          res.resume();
+          downloadFileWithProgress(res.headers.location, destPath, onProgress).then(resolve, reject);
+          return;
+        }
+        if (res.statusCode !== 200) {
+          res.resume();
+          reject(new Error(`HTTP ${res.statusCode}`));
+          return;
+        }
+        const total = parseInt(res.headers["content-length"] || "0", 10);
+        let received = 0;
+        const fileStream = fs.createWriteStream(destPath);
+        res.on("data", (chunk) => {
+          received += chunk.length;
+          if (total > 0 && onProgress) {
+            onProgress(Math.min(100, Math.round((received / total) * 100)), received, total);
+          }
+        });
+        res.pipe(fileStream);
+        fileStream.on("finish", () => fileStream.close(() => resolve(destPath)));
+        fileStream.on("error", (err) => {
+          fs.unlink(destPath, () => {});
+          reject(err);
+        });
+      }
+    );
+    req.on("error", reject);
+  });
+}
+
+// IPC window & desktop controls
+ipcMain.handle("nobitv:win-minimize", () => {
+  mainWindow?.minimize();
+});
+
+ipcMain.handle("nobitv:win-maximize", () => {
+  if (!mainWindow) return false;
+  if (mainWindow.isMaximized()) {
+    mainWindow.unmaximize();
+    return false;
+  }
+  mainWindow.maximize();
+  return true;
+});
+
+ipcMain.handle("nobitv:win-is-maximized", () => {
+  return Boolean(mainWindow?.isMaximized());
+});
+
+ipcMain.handle("nobitv:win-close", () => {
+  mainWindow?.close();
+});
+
+ipcMain.handle("nobitv:toggle-fullscreen", () => {
+  if (!mainWindow) return false;
+  const next = !mainWindow.isFullScreen();
+  mainWindow.setFullScreen(next);
+  return next;
+});
+
+ipcMain.handle("nobitv:get-version", () => app.getVersion());
+
+ipcMain.handle("nobitv:check-update", async () => {
+  return checkForGitHubUpdate();
+});
+
+ipcMain.handle("nobitv:download-update", async (_event, payload) => {
+  const url = payload?.url;
+  const filename = path.basename(payload?.filename || "NOBI-TV-Update.exe");
+  if (!url || !String(url).startsWith("https://")) {
+    return { ok: false, error: "Invalid download URL" };
+  }
+  const destPath = path.join(app.getPath("downloads"), filename);
+  try {
+    await downloadFileWithProgress(url, destPath, (pct, received, total) => {
+      mainWindow?.webContents.send("nobitv:update-progress", { pct, received, total });
+    });
+    if (payload?.autoLaunch && /\.exe$/i.test(filename)) {
+      await shell.openPath(destPath);
+    } else {
+      shell.showItemInFolder(destPath);
+    }
+    return { ok: true, path: destPath };
+  } catch (err) {
+    return { ok: false, error: err?.message || "Download failed" };
+  }
+});
+
+ipcMain.handle("nobitv:open-external", (_event, url) => {
+  if (typeof url === "string" && (url.startsWith("https://") || url.startsWith("http://"))) {
+    return shell.openExternal(url);
+  }
+});
+
+// Single-instance lock so reopening focuses the existing window
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  });
+
+  app.whenReady().then(async () => {
+    try {
+      const origin = await startLocalServer();
+      createWindow(origin);
+      createTray();
+    } catch (err) {
+      console.error("[NOBI TV] Startup failed:", err);
+      app.quit();
+    }
+  });
+
+  app.on("before-quit", () => {
+    if (localServer) {
+      try {
+        localServer.close();
+      } catch {}
+    }
+  });
+
+  app.on("window-all-closed", () => {
+    if (process.platform !== "darwin") {
+      app.quit();
+    }
+  });
+}

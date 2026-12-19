@@ -1,0 +1,80 @@
+{
+  "name": "nobi-tv-desktop",
+  "productName": "NOBI TV",
+  "version": "1.0.0",
+  "description": "NOBI TV Desktop Application for Windows 10 and Windows 11 — Movies, TV Shows, Anime & Lossless Music",
+  "author": "NOBI TV",
+  "main": "electron/main.cjs",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win",
+    "build:nsis": "electron-builder --win nsis",
+    "build:portable": "electron-builder --win portable"
+  },
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.nobitv.desktop",
+    "productName": "NOBI TV",
+    "copyright": "Copyright © 2026 NOBI TV",
+    "publish": {
+      "provider": "github",
+      "owner": "ranjithkannan23",
+      "repo": "nobitv-window"
+    },
+    "directories": {
+      "output": "release",
+      "buildResources": "assets"
+    },
+    "files": [
+      "electron/**/*",
+      "app-dist/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "asarUnpack": [
+      "electron/api-handlers.mjs"
+    ],
+    "win": {
+      "icon": "assets/nobitv-logo.ico",
+      "signAndEditExecutable": false,
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "requestedExecutionLevel": "asInvoker",
+      "verifyUpdateCodeSignature": false
+    },
+    "nsis": {
+      "artifactName": "NOBI-TV-Setup-${version}-Win10-11-x64.exe",
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "allowElevation": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "NOBI TV",
+      "installerIcon": "assets/nobitv-logo.ico",
+      "uninstallerIcon": "assets/nobitv-logo.ico",
+      "installerHeaderIcon": "assets/nobitv-logo.ico",
+      "deleteAppDataOnUninstall": false
+    },
+    "portable": {
+      "artifactName": "NOBI-TV-${version}-Portable-Win10-11-x64.exe"
+    }
+  }
+}

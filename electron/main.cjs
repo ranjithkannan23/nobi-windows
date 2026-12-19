@@ -514,21 +514,18 @@ function createWindow(origin) {
     }
   });
 
-  // Handle popups / external links cleanly — block player popunder ads
+  // Handle popups / external links cleanly — NEVER allow any ad popunder/onclick tab
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (
       url.startsWith(origin) ||
       url.includes("accounts.google.com") ||
-      url.includes("supabase.co") ||
-      isOwnAdUrl(url)
+      url.includes("supabase.co")
     ) {
       return { action: "allow" };
     }
     if (adBlockEnabled) {
       blockedAdsCount++;
-      return { action: "deny" };
     }
-    shell.openExternal(url).catch(() => {});
     return { action: "deny" };
   });
 
@@ -1075,10 +1072,17 @@ function isOwnAdUrl(urlStr) {
   return OWN_AD_ALLOWLIST.some((d) => lower.includes(d));
 }
 
-function isBlockedThirdPartyAd(urlStr, resourceType) {
+function isBlockedThirdPartyAd(urlStr, resourceType, referrer) {
   if (!adBlockEnabled || !urlStr) return false;
-  if (isOwnAdUrl(urlStr)) return false;
   const lower = urlStr.toLowerCase();
+  const refLower = String(referrer || "").toLowerCase();
+  const isPlayerContext = refLower.includes("/watch") || (serverOrigin && refLower && !refLower.startsWith(serverOrigin.toLowerCase()));
+
+  // Inside video player / third-party player iframes: block ALL ads (even our own head ads)
+  if (isOwnAdUrl(urlStr)) {
+    return isPlayerContext;
+  }
+
   if (MEDIA_OR_SAFE_HOSTS.some((h) => lower.includes(h))) return false;
   if (THIRD_PARTY_AD_DOMAINS.some((d) => lower.includes(d))) return true;
   if (/\.(m3u8|ts|m4s|mp4|webm|vtt|srt|flac|mp3|m4a|ogg)(\?|$)/i.test(lower)) return false;
@@ -1091,7 +1095,7 @@ function isBlockedThirdPartyAd(urlStr, resourceType) {
 function installAdBlocker() {
   try {
     session.defaultSession.webRequest.onBeforeRequest({ urls: ["*://*/*"] }, (details, callback) => {
-      if (isBlockedThirdPartyAd(details.url, details.resourceType)) {
+      if (isBlockedThirdPartyAd(details.url, details.resourceType, details.referrer)) {
         blockedAdsCount++;
         callback({ cancel: true });
         return;
@@ -1105,14 +1109,12 @@ function installAdBlocker() {
         if (
           (serverOrigin && url.startsWith(serverOrigin)) ||
           url.includes("accounts.google.com") ||
-          url.includes("supabase.co") ||
-          isOwnAdUrl(url)
+          url.includes("supabase.co")
         ) {
           return { action: "allow" };
         }
         if (adBlockEnabled) {
           blockedAdsCount++;
-          return { action: "deny" };
         }
         return { action: "deny" };
       });

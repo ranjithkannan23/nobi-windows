@@ -155,7 +155,7 @@
           ${hasUpdate ? `NOBI TV v${nextText} is ready` : info?.ok === false ? "Could not reach GitHub" : `You're on the latest version (v${verText})`}
         </h3>
         <p style="margin:0 0 14px;font-size:12px;line-height:1.5;color:rgba(255,255,255,0.68);white-space:pre-line;max-height:140px;overflow-y:auto;">
-          ${hasUpdate ? (info.notes || "A new release is available on GitHub.") : info?.ok === false ? (info.error || "Check your connection or open GitHub Releases.") : "Whenever you push a new release to GitHub (ranjithkannan23/nobitv-window), this app will notify you here."}
+          ${hasUpdate ? (info.notes || "A new release is available on GitHub.") : info?.ok === false ? (info.error || "Check your connection or open GitHub Releases.") : "Whenever you push a new release to GitHub (ranjithkannan23/nobi-windows), this app will notify you here."}
         </p>
         <div id="nobi-upd-progress" style="display:none;margin-bottom:14px;">
           <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:5px;color:#e4e4e7;">

@@ -23,7 +23,7 @@
     "publish": {
       "provider": "github",
       "owner": "ranjithkannan23",
-      "repo": "nobitv-window"
+      "repo": "nobi-windows"
     },
     "directories": {
       "output": "release",

@@ -19,7 +19,7 @@ $verMeta = @{
   version = $Version
   releaseDate = (Get-Date -Format "yyyy-MM-dd")
   notes = $Notes
-  repo = "ranjithkannan23/nobitv-window"
+  repo = "ranjithkannan23/nobi-windows"
   installerName = "NOBI-TV-Setup-$Version-Win10-11-x64.exe"
   portableZipName = "NOBI-TV-$Version-Portable-Win10-11-x64.zip"
   portableExeName = "NOBI-TV-$Version-Portable-Win10-11-x64.exe"
@@ -36,5 +36,5 @@ Write-Host "==> Creating release commit & tag v$Version..." -ForegroundColor Cya
 & $Git push origin main --tags
 
 Write-Host "==> Pushed v$Version! Now upload the .exe and .zip from release\ to:" -ForegroundColor Green
-Write-Host "    https://github.com/ranjithkannan23/nobitv-window/releases/new?tag=v$Version" -ForegroundColor Yellow
+Write-Host "    https://github.com/ranjithkannan23/nobi-windows/releases/new?tag=v$Version" -ForegroundColor Yellow
 Get-ChildItem "$WinAppRoot\release" | Where-Object { $_.Extension -in ".exe", ".zip" } | Select-Object Name, @{N="SizeMB";E={[math]::Round($_.Length/1MB,2)}}

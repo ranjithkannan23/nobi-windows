@@ -2,7 +2,7 @@
   "version": "1.0.0",
   "releaseDate": "2026-12-20",
   "notes": "Initial Windows 10 & 11 desktop release with frameless Fluent UI titlebar, live refresh-rate badge, embedded local music/stream API server, lossless FLAC/MP3/WAV/AIFF downloads, and built-in GitHub update checker.",
-  "repo": "ranjithkannan23/nobitv-window",
+  "repo": "ranjithkannan23/nobi-windows",
   "installerName": "NOBI-TV-Setup-1.0.0-Win10-11-x64.exe",
   "portableZipName": "NOBI-TV-1.0.0-Portable-Win10-11-x64.zip",
   "portableExeName": "NOBI-TV-1.0.0-Portable-Win10-11-x64.exe"

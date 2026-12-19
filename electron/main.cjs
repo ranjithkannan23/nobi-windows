@@ -7,7 +7,7 @@ const { pathToFileURL } = require("url");
 const { Readable } = require("stream");
 const { execFile, spawn } = require("child_process");
 
-const GITHUB_REPO = "ranjithkannan23/nobitv-window";
+const GITHUB_REPO = "ranjithkannan23/nobi-windows";
 const GITHUB_RELEASES_API = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;
 const GITHUB_COMMITS_API = `https://api.github.com/repos/${GITHUB_REPO}/commits/main`;
 const GITHUB_VERSION_RAW = `https://raw.githubusercontent.com/${GITHUB_REPO}/main/version.json`;

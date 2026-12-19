@@ -1,9 +1,9 @@
 ﻿{
-    "portableExeName":  "NOBI-TV-1.0.0-Portable-Win10-11-x64.exe",
-    "version":  "1.0.2",
-    "installerName":  "NOBI-TV-Setup-1.0.0-Win10-11-x64.exe",
-    "portableZipName":  "NOBI-TV-1.0.0-Portable-Win10-11-x64.zip",
-    "repo":  "ranjithkannan23/nobi-windows",
-    "releaseDate":  "2026-12-20",
-    "notes":  "Removed duplicate Home/Movies/TV/Anime/Music pills from top titlebar while keeping Back, Forward, and Refresh buttons."
+  "version": "1.0.2",
+  "releaseDate": "2026-12-20",
+  "notes": "Removed duplicate Home/Movies/TV/Anime/Music pills from top titlebar while keeping Back, Forward, and Refresh buttons.",
+  "repo": "ranjithkannan23/nobi-windows",
+  "installerName": "NOBI-TV-Setup-1.0.0-Win10-11-x64.exe",
+  "portableZipName": "NOBI-TV-1.0.0-Portable-Win10-11-x64.zip",
+  "portableExeName": "NOBI-TV-1.0.0-Portable-Win10-11-x64.exe"
 }

@@ -566,7 +566,7 @@ function fetchJson(url) {
         res.on("data", (chunk) => (data += chunk));
         res.on("end", () => {
           try {
-            resolve(JSON.parse(data));
+            resolve(JSON.parse(data.replace(/^\uFEFF/, "")));
           } catch (e) {
             reject(e);
           }

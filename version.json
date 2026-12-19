@@ -1,7 +1,7 @@
 {
-  "version": "1.0.6",
+  "version": "1.0.7",
   "releaseDate": "2026-12-20",
-  "notes": "Strict video-player ad blocker: blocks ALL ads & popups inside /watch and third-party player iframes (including own head ads).",
+  "notes": "Added strict iframe sandbox in VideoPlayer.tsx blocking all popups, onclick ads, and top-level redirects natively.",
   "repo": "ranjithkannan23/nobi-windows",
   "installerName": "NOBI-TV-Setup-1.0.0-Win10-11-x64.exe",
   "portableZipName": "NOBI-TV-1.0.0-Portable-Win10-11-x64.zip",

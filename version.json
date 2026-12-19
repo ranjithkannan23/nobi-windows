@@ -1,4 +1,4 @@
-﻿{
+{
   "version": "1.0.2",
   "releaseDate": "2026-12-20",
   "notes": "Removed duplicate Home/Movies/TV/Anime/Music pills from top titlebar while keeping Back, Forward, and Refresh buttons.",

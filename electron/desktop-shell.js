@@ -36,12 +36,6 @@
       <button class="nobi-tb-navbtn" data-action="reload" title="Reload (F5)" aria-label="Reload">
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
       </button>
-      <div class="nobi-tb-pills">
-        ${NAV_ITEMS.map(
-          (item) =>
-            `<button class="nobi-tb-pill" data-nav="${item.path}">${item.label}</button>`
-        ).join("")}
-      </div>
     </div>
 
     <div class="nobi-tb-center" id="nobi-tb-title">NOBI TV Desktop</div>

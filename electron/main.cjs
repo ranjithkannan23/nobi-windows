@@ -5,10 +5,13 @@ const fs = require("fs");
 const path = require("path");
 const { pathToFileURL } = require("url");
 const { Readable } = require("stream");
+const { execFile, spawn } = require("child_process");
 
 const GITHUB_REPO = "ranjithkannan23/nobitv-window";
 const GITHUB_RELEASES_API = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;
+const GITHUB_COMMITS_API = `https://api.github.com/repos/${GITHUB_REPO}/commits/main`;
 const GITHUB_VERSION_RAW = `https://raw.githubusercontent.com/${GITHUB_REPO}/main/version.json`;
+const GITHUB_MAIN_ZIP = `https://codeload.github.com/${GITHUB_REPO}/zip/refs/heads/main`;
 const GITHUB_REPO_URL = `https://github.com/${GITHUB_REPO}`;
 
 // Windows taskbar grouping & AppUserModelID for Windows 10 & 11
@@ -29,6 +32,46 @@ const ICON_PATH = path.join(APP_ROOT, "assets", "nobitv-logo.ico");
 const DESKTOP_CSS_PATH = path.join(__dirname, "desktop-theme.css");
 const DESKTOP_SHELL_PATH = path.join(__dirname, "desktop-shell.js");
 const PREFERRED_PORT = 47820;
+
+function getLiveDistDir() {
+  return path.join(app.getPath("userData"), "live-app-dist");
+}
+
+function getLiveElectronDir() {
+  return path.join(app.getPath("userData"), "live-electron");
+}
+
+function getOtaStatePath() {
+  return path.join(app.getPath("userData"), "ota-state.json");
+}
+
+function loadOtaState() {
+  try {
+    return JSON.parse(fs.readFileSync(getOtaStatePath(), "utf8"));
+  } catch {
+    return { commitSha: null, version: null, updatedAt: null };
+  }
+}
+
+function saveOtaState(state) {
+  try {
+    fs.writeFileSync(getOtaStatePath(), JSON.stringify(state, null, 2), "utf8");
+  } catch {}
+}
+
+function resolveActiveDistDir() {
+  const live = getLiveDistDir();
+  if (fs.existsSync(path.join(live, "index.html"))) {
+    return live;
+  }
+  return DIST_DIR;
+}
+
+function resolveActiveAsset(liveFilename, bundledPath) {
+  const livePath = path.join(getLiveElectronDir(), liveFilename);
+  if (fs.existsSync(livePath)) return livePath;
+  return bundledPath;
+}
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -101,16 +144,16 @@ function saveWindowState(win) {
 async function loadApiHandlers() {
   if (apiHandlers) return apiHandlers;
   try {
-    // When packaged inside asar, unpacked module lives in app.asar.unpacked
-    let handlerPath = path.join(__dirname, "api-handlers.mjs");
-    if (handlerPath.includes("app.asar")) {
+    // Prefer OTA-updated api-handlers.mjs if present, else bundled app.asar.unpacked
+    let handlerPath = resolveActiveAsset("api-handlers.mjs", path.join(__dirname, "api-handlers.mjs"));
+    if (handlerPath.includes("app.asar") && !handlerPath.includes("app.asar.unpacked")) {
       const unpacked = handlerPath.replace("app.asar", "app.asar.unpacked");
       if (fs.existsSync(unpacked)) {
         handlerPath = unpacked;
       }
     }
     if (fs.existsSync(handlerPath)) {
-      apiHandlers = await import(pathToFileURL(handlerPath).href);
+      apiHandlers = await import(`${pathToFileURL(handlerPath).href}?t=${Date.now()}`);
     }
   } catch (err) {
     console.error("[NOBI TV] Failed to load API handlers:", err);
@@ -186,6 +229,7 @@ async function handleApiRoute(req, res, port) {
 }
 
 function serveStaticFile(req, res) {
+  const activeDist = resolveActiveDistDir();
   const urlPath = (req.url || "/").split("?")[0];
   let safePath;
   try {
@@ -194,10 +238,10 @@ function serveStaticFile(req, res) {
     safePath = "/";
   }
 
-  let filePath = path.join(DIST_DIR, safePath === "/" ? "index.html" : safePath);
+  let filePath = path.join(activeDist, safePath === "/" ? "index.html" : safePath);
 
-  // Prevent path traversal outside DIST_DIR
-  if (!filePath.startsWith(DIST_DIR)) {
+  // Prevent path traversal outside activeDist
+  if (!filePath.startsWith(activeDist)) {
     res.writeHead(403);
     res.end("Forbidden");
     return;
@@ -210,7 +254,7 @@ function serveStaticFile(req, res) {
   // SPA fallback for BrowserRouter routes without file extensions
   if (!fs.existsSync(filePath)) {
     if (!path.extname(safePath)) {
-      filePath = path.join(DIST_DIR, "index.html");
+      filePath = path.join(activeDist, "index.html");
     } else {
       res.writeHead(404);
       res.end("Not Found");
@@ -363,16 +407,18 @@ function createWindow(origin) {
     mainWindow.maximize();
   }
 
-  // Inject native Fluent Design titlebar & liquid 300Hz desktop theme
+  // Inject native Fluent Design titlebar & liquid 300Hz desktop theme (supports OTA overrides)
   const injectDesktopUi = async () => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
     try {
-      if (fs.existsSync(DESKTOP_CSS_PATH)) {
-        const css = fs.readFileSync(DESKTOP_CSS_PATH, "utf8");
+      const cssFile = resolveActiveAsset("desktop-theme.css", DESKTOP_CSS_PATH);
+      if (fs.existsSync(cssFile)) {
+        const css = fs.readFileSync(cssFile, "utf8");
         await mainWindow.webContents.insertCSS(css, { cssOrigin: "author" });
       }
-      if (fs.existsSync(DESKTOP_SHELL_PATH)) {
-        const script = fs.readFileSync(DESKTOP_SHELL_PATH, "utf8");
+      const shellFile = resolveActiveAsset("desktop-shell.js", DESKTOP_SHELL_PATH);
+      if (fs.existsSync(shellFile)) {
+        const script = fs.readFileSync(shellFile, "utf8");
         await mainWindow.webContents.executeJavaScript(script, true);
       }
     } catch (err) {
@@ -515,62 +561,206 @@ function fetchJson(url) {
 }
 
 async function checkForGitHubUpdate() {
-  const currentVersion = app.getVersion();
-  // 1. Try GitHub Releases API first (preferred, includes .exe/.zip asset download URLs)
+  const otaState = loadOtaState();
+  const currentVersion = otaState.version || app.getVersion();
+
+  // 1. Check latest commit on `main` (instant zero-release one-click OTA push update!)
+  let latestCommitSha = null;
+  let latestCommitMsg = "";
+  try {
+    const commit = await fetchJson(GITHUB_COMMITS_API);
+    latestCommitSha = commit?.sha || null;
+    latestCommitMsg = commit?.commit?.message || "";
+  } catch {}
+
+  // 2. Check GitHub Releases API (for major binary .exe updates)
   try {
     const rel = await fetchJson(GITHUB_RELEASES_API);
     const latestTag = String(rel.tag_name || "").replace(/^v/i, "");
     const assets = Array.isArray(rel.assets) ? rel.assets : [];
-    const installerAsset = assets.find((a) => /setup.*\.exe$/i.test(a.name)) || assets.find((a) => /\.exe$/i.test(a.name));
+    const installerAsset =
+      assets.find((a) => /setup.*\.exe$/i.test(a.name)) ||
+      assets.find((a) => /\.exe$/i.test(a.name));
     const zipAsset = assets.find((a) => /\.zip$/i.test(a.name));
 
-    if (latestTag) {
+    if (latestTag && compareSemver(latestTag, app.getVersion()) > 0 && installerAsset) {
       return {
         ok: true,
+        updateType: "binary",
         currentVersion,
         latestVersion: latestTag,
-        hasUpdate: compareSemver(latestTag, currentVersion) > 0,
-        notes: rel.body || "New updates and improvements are available.",
+        hasUpdate: true,
+        notes: rel.body || "A new desktop update is ready to install.",
         releaseUrl: rel.html_url || `${GITHUB_REPO_URL}/releases`,
-        installerUrl: installerAsset ? installerAsset.browser_download_url : null,
-        installerName: installerAsset ? installerAsset.name : null,
-        installerSize: installerAsset ? installerAsset.size : 0,
+        installerUrl: installerAsset.browser_download_url,
+        installerName: installerAsset.name,
         zipUrl: zipAsset ? zipAsset.browser_download_url : null,
         zipName: zipAsset ? zipAsset.name : null,
-        zipSize: zipAsset ? zipAsset.size : 0,
+        commitSha: latestCommitSha,
       };
     }
-  } catch {
-    // Fallback to version.json on main branch
-  }
+  } catch {}
 
+  // 3. Check version.json + main commit SHA for instant in-app OTA update
   try {
     const meta = await fetchJson(GITHUB_VERSION_RAW);
-    const latestTag = String(meta.version || "").replace(/^v/i, "");
+    const remoteVer = String(meta.version || "").replace(/^v/i, "");
+    const hasNewVer = remoteVer && compareSemver(remoteVer, currentVersion) > 0;
+    const hasNewCommit =
+      latestCommitSha &&
+      otaState.commitSha &&
+      latestCommitSha !== otaState.commitSha;
+    const hasFirstOta =
+      latestCommitSha &&
+      !otaState.commitSha &&
+      hasNewVer;
+
+    if (hasNewVer || hasNewCommit || hasFirstOta) {
+      return {
+        ok: true,
+        updateType: "ota",
+        currentVersion,
+        latestVersion: remoteVer || currentVersion,
+        hasUpdate: true,
+        notes: meta.notes || latestCommitMsg || "New update pushed to GitHub. Ready for instant one-click update.",
+        releaseUrl: `${GITHUB_REPO_URL}/commits/main`,
+        otaZipUrl: GITHUB_MAIN_ZIP,
+        commitSha: latestCommitSha,
+      };
+    }
+
     return {
       ok: true,
+      updateType: "none",
       currentVersion,
-      latestVersion: latestTag || currentVersion,
-      hasUpdate: latestTag ? compareSemver(latestTag, currentVersion) > 0 : false,
-      notes: meta.notes || "Check GitHub for the latest release.",
-      releaseUrl: `${GITHUB_REPO_URL}/releases`,
-      installerUrl: null,
-      installerName: meta.installerName || null,
-      installerSize: 0,
-      zipUrl: null,
-      zipName: meta.portableZipName || null,
-      zipSize: 0,
+      latestVersion: remoteVer || currentVersion,
+      hasUpdate: false,
+      notes: "You are already running the latest version pushed to GitHub.",
+      releaseUrl: GITHUB_REPO_URL,
+      commitSha: latestCommitSha,
     };
   } catch (err) {
+    if (latestCommitSha && otaState.commitSha && latestCommitSha !== otaState.commitSha) {
+      return {
+        ok: true,
+        updateType: "ota",
+        currentVersion,
+        latestVersion: currentVersion,
+        hasUpdate: true,
+        notes: latestCommitMsg || "New push detected on GitHub main branch.",
+        releaseUrl: `${GITHUB_REPO_URL}/commits/main`,
+        otaZipUrl: GITHUB_MAIN_ZIP,
+        commitSha: latestCommitSha,
+      };
+    }
     return {
       ok: false,
+      updateType: "none",
       currentVersion,
       latestVersion: currentVersion,
       hasUpdate: false,
       error: err?.message || "Unable to reach GitHub",
-      releaseUrl: `${GITHUB_REPO_URL}/releases`,
+      releaseUrl: GITHUB_REPO_URL,
     };
   }
+}
+
+function runPowerShell(command) {
+  return new Promise((resolve, reject) => {
+    execFile(
+      "powershell.exe",
+      ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command],
+      { windowsHide: true },
+      (err, stdout, stderr) => {
+        if (err) reject(new Error(stderr || err.message));
+        else resolve(stdout);
+      }
+    );
+  });
+}
+
+async function applyOtaUpdateFromGitHub(info) {
+  const userData = app.getPath("userData");
+  const zipPath = path.join(userData, "nobi-ota-update.zip");
+  const extractDir = path.join(userData, "nobi-ota-extract");
+
+  const sendProgress = (pct, status) => {
+    mainWindow?.webContents.send("nobitv:update-progress", { pct, status });
+  };
+
+  sendProgress(5, "Downloading latest update from GitHub...");
+  await downloadFileWithProgress(info.otaZipUrl || GITHUB_MAIN_ZIP, zipPath, (pct) => {
+    sendProgress(Math.round(5 + pct * 0.55), "Downloading update package...");
+  });
+
+  sendProgress(65, "Extracting update files...");
+  const psCmd = `
+    $ErrorActionPreference = 'Stop'
+    if (Test-Path '${extractDir}') { Remove-Item '${extractDir}' -Recurse -Force }
+    Expand-Archive -Path '${zipPath}' -DestinationPath '${extractDir}' -Force
+    $root = Get-ChildItem '${extractDir}' -Directory | Select-Object -First 1
+    if (-not $root) { throw 'Invalid update archive' }
+    $srcDist = Join-Path $root.FullName 'app-dist'
+    if (Test-Path $srcDist) {
+      $dstDist = '${getLiveDistDir()}'
+      if (Test-Path $dstDist) { Remove-Item $dstDist -Recurse -Force }
+      Copy-Item $srcDist $dstDist -Recurse -Force
+    }
+    $srcElectron = Join-Path $root.FullName 'electron'
+    if (Test-Path $srcElectron) {
+      $dstElectron = '${getLiveElectronDir()}'
+      New-Item -ItemType Directory -Path $dstElectron -Force | Out-Null
+      foreach ($f in @('desktop-theme.css', 'desktop-shell.js', 'api-handlers.mjs')) {
+        $fp = Join-Path $srcElectron $f
+        if (Test-Path $fp) { Copy-Item $fp (Join-Path $dstElectron $f) -Force }
+      }
+    }
+    Remove-Item '${extractDir}' -Recurse -Force
+    Remove-Item '${zipPath}' -Force
+  `;
+  await runPowerShell(psCmd);
+
+  saveOtaState({
+    commitSha: info.commitSha || Date.now().toString(),
+    version: info.latestVersion || app.getVersion(),
+    updatedAt: new Date().toISOString(),
+  });
+
+  apiHandlers = null; // Force API handlers reload on restart
+  sendProgress(100, "Update applied! Restarting NOBI TV...");
+  setTimeout(() => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.reload();
+    }
+  }, 600);
+
+  return { ok: true, mode: "ota" };
+}
+
+async function applyBinaryUpdate(info) {
+  const filename = path.basename(info.installerName || `NOBI-TV-Setup-${info.latestVersion}.exe`);
+  const destPath = path.join(app.getPath("temp"), filename);
+  const sendProgress = (pct, status) => {
+    mainWindow?.webContents.send("nobitv:update-progress", { pct, status });
+  };
+  sendProgress(5, `Downloading ${filename}...`);
+  await downloadFileWithProgress(info.installerUrl, destPath, (pct) => {
+    sendProgress(Math.round(5 + pct * 0.9), `Downloading ${filename}...`);
+  });
+  sendProgress(100, "Installing update silently & restarting...");
+  setTimeout(() => {
+    try {
+      const child = spawn(destPath, ["/S", "--updated"], {
+        detached: true,
+        stdio: "ignore",
+      });
+      child.unref();
+    } catch {
+      shell.openPath(destPath).catch(() => {});
+    }
+    app.quit();
+  }, 500);
+  return { ok: true, mode: "binary" };
 }
 
 function downloadFileWithProgress(url, destPath, onProgress) {
@@ -640,10 +830,24 @@ ipcMain.handle("nobitv:toggle-fullscreen", () => {
   return next;
 });
 
-ipcMain.handle("nobitv:get-version", () => app.getVersion());
+ipcMain.handle("nobitv:get-version", () => {
+  const ota = loadOtaState();
+  return ota.version || app.getVersion();
+});
 
 ipcMain.handle("nobitv:check-update", async () => {
   return checkForGitHubUpdate();
+});
+
+ipcMain.handle("nobitv:apply-one-click-update", async (_event, info) => {
+  try {
+    if (info?.updateType === "binary" && info?.installerUrl) {
+      return await applyBinaryUpdate(info);
+    }
+    return await applyOtaUpdateFromGitHub(info || {});
+  } catch (err) {
+    return { ok: false, error: err?.message || "One-click update failed" };
+  }
 });
 
 ipcMain.handle("nobitv:download-update", async (_event, payload) => {

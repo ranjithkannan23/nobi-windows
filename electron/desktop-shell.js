@@ -167,9 +167,8 @@
           </div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
-          ${info?.releaseUrl ? `<button id="nobi-upd-github" class="nobi-upd-btn" style="background:rgba(255,255,255,0.08);color:#fff;border:1px solid rgba(255,255,255,0.14);">View on GitHub</button>` : ""}
-          ${hasUpdate && info?.zipUrl ? `<button id="nobi-upd-zip" class="nobi-upd-btn" style="background:rgba(255,255,255,0.12);color:#fff;">Download ZIP</button>` : ""}
-          ${hasUpdate && info?.installerUrl ? `<button id="nobi-upd-inst" class="nobi-upd-btn" style="background:#10b981;color:#052e16;">Download & Install</button>` : ""}
+          ${info?.releaseUrl ? `<button id="nobi-upd-github" class="nobi-upd-btn" style="background:rgba(255,255,255,0.08);color:#fff;border:1px solid rgba(255,255,255,0.14);">GitHub</button>` : ""}
+          ${hasUpdate ? `<button id="nobi-upd-oneclick" class="nobi-upd-btn" style="background:#10b981;color:#052e16;">⚡ One-Click Update Now</button>` : ""}
           ${!hasUpdate ? `<button id="nobi-upd-ok" class="nobi-upd-btn" style="background:#ffffff;color:#09090b;">Done</button>` : ""}
         </div>
       </div>
@@ -186,26 +185,32 @@
       api.openExternal(info.releaseUrl);
     });
 
-    const startDownload = async (url, filename, autoLaunch) => {
+    overlay.querySelector("#nobi-upd-oneclick")?.addEventListener("click", async (ev) => {
+      const btn = ev.currentTarget;
+      btn.disabled = true;
+      btn.style.opacity = "0.6";
+      btn.textContent = "Updating...";
       const pWrap = overlay.querySelector("#nobi-upd-progress");
       const pStatus = overlay.querySelector("#nobi-upd-status");
       if (pWrap) pWrap.style.display = "block";
-      if (pStatus) pStatus.textContent = `Downloading ${filename}...`;
-      const res = await api.downloadUpdate({ url, filename, autoLaunch });
       if (pStatus) {
-        pStatus.textContent = res?.ok
-          ? autoLaunch
-            ? "Installer launched! Follow prompts to update."
-            : "Saved to Downloads folder!"
-          : res?.error || "Download failed";
+        pStatus.textContent =
+          info.updateType === "binary"
+            ? "Downloading & installing update..."
+            : "Fetching latest files directly from GitHub...";
       }
-    };
-
-    overlay.querySelector("#nobi-upd-inst")?.addEventListener("click", () => {
-      startDownload(info.installerUrl, info.installerName || `NOBI-TV-Setup-${nextText}.exe`, true);
-    });
-    overlay.querySelector("#nobi-upd-zip")?.addEventListener("click", () => {
-      startDownload(info.zipUrl, info.zipName || `NOBI-TV-${nextText}-Portable.zip`, false);
+      const res = await api.applyOneClickUpdate(info);
+      if (!res?.ok) {
+        btn.disabled = false;
+        btn.style.opacity = "1";
+        btn.textContent = "Retry Update";
+        if (pStatus) pStatus.textContent = res?.error || "Update failed";
+      } else if (pStatus) {
+        pStatus.textContent =
+          res.mode === "ota"
+            ? "Update applied! Reloading NOBI TV..."
+            : "Installing silently & restarting...";
+      }
     });
   }
 
@@ -227,11 +232,13 @@
     }
   }
 
-  api.onUpdateProgress(({ pct }) => {
+  api.onUpdateProgress(({ pct, status }) => {
     const barEl = document.getElementById("nobi-upd-bar");
     const pctEl = document.getElementById("nobi-upd-pct");
-    if (barEl) barEl.style.width = `${pct}%`;
-    if (pctEl) pctEl.textContent = `${pct}%`;
+    const stEl = document.getElementById("nobi-upd-status");
+    if (barEl && typeof pct === "number") barEl.style.width = `${pct}%`;
+    if (pctEl && typeof pct === "number") pctEl.textContent = `${pct}%`;
+    if (stEl && status) stEl.textContent = status;
   });
   api.onUpdateResult((info) => {
     latestUpdateInfo = info;

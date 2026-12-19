@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld("nobitvDesktop", {
   openExternal: (url) => ipcRenderer.invoke("nobitv:open-external", url),
   getVersion: () => ipcRenderer.invoke("nobitv:get-version"),
   checkUpdate: () => ipcRenderer.invoke("nobitv:check-update"),
+  applyOneClickUpdate: (info) => ipcRenderer.invoke("nobitv:apply-one-click-update", info),
   downloadUpdate: (payload) => ipcRenderer.invoke("nobitv:download-update", payload),
   onUpdateResult: (cb) => {
     const handler = (_e, val) => cb(val);

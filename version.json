@@ -1,7 +1,7 @@
 {
-  "version": "1.0.3",
+  "version": "1.0.4",
   "releaseDate": "2026-12-20",
-  "notes": "Third-party ad blocker (keeps NOBI TV ads), pure red-black theme, native Windows App Settings modal, removed Hz badge & GitHub links, locked Liquid Smooth mode ON, persistent UI theme choice.",
+  "notes": "Hidden People tab, upgraded player ad blocker (blocks popunders & third-party ad networks while keeping NOBI TV head ads), cache-busted update checker.",
   "repo": "ranjithkannan23/nobi-windows",
   "installerName": "NOBI-TV-Setup-1.0.0-Win10-11-x64.exe",
   "portableZipName": "NOBI-TV-1.0.0-Portable-Win10-11-x64.zip",

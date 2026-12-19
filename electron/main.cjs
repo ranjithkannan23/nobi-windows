@@ -499,10 +499,19 @@ function createWindow(origin) {
     }
   });
 
-  // Handle popups / external links cleanly
+  // Handle popups / external links cleanly — block player popunder ads
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith(origin) || url.includes("accounts.google.com") || url.includes("supabase.co")) {
+    if (
+      url.startsWith(origin) ||
+      url.includes("accounts.google.com") ||
+      url.includes("supabase.co") ||
+      isOwnAdUrl(url)
+    ) {
       return { action: "allow" };
+    }
+    if (adBlockEnabled) {
+      blockedAdsCount++;
+      return { action: "deny" };
     }
     shell.openExternal(url).catch(() => {});
     return { action: "deny" };
@@ -623,7 +632,7 @@ async function checkForGitHubUpdate() {
 
   // 3. Check version.json + main commit SHA for instant in-app OTA update
   try {
-    const meta = await fetchJson(GITHUB_VERSION_RAW);
+    const meta = await fetchJson(`${GITHUB_VERSION_RAW}?t=${Date.now()}`);
     const remoteVer = String(meta.version || "").replace(/^v/i, "");
     const hasNewVer = remoteVer && compareSemver(remoteVer, currentVersion) > 0;
     const hasNewCommit =
@@ -951,6 +960,96 @@ const THIRD_PARTY_AD_DOMAINS = [
   "smartadserver.com",
   "yieldmo.com",
   "sharethrough.com",
+  "imasdk.googleapis.com",
+  "acscdn.com",
+  "acint.net",
+  "adskeeper.com",
+  "adspyglass.com",
+  "adtrue.com",
+  "a-ads.com",
+  "bidgear.com",
+  "bmcdn6.com",
+  "bouncingclicks.com",
+  "clkmon.com",
+  "dolohen.com",
+  "exosrv.com",
+  "galaksion.com",
+  "onclasrv.com",
+  "highcpmgate.com",
+  "highrevenuegate.com",
+  "histats.com",
+  "jads.co",
+  "kadam.net",
+  "magsrv.com",
+  "mc.yandex.ru",
+  "mybestmv.com",
+  "notifpush.com",
+  "onclickalgo.com",
+  "onclickmax.com",
+  "onclickmega.com",
+  "onclickperformance.com",
+  "onclicksuper.com",
+  "onclckmn.com",
+  "opoxv.com",
+  "pemsrv.com",
+  "plugrush.com",
+  "popmyads.com",
+  "propush.me",
+  "pushame.com",
+  "pushwhy.com",
+  "realwap.net",
+  "richads.com",
+  "richpush.co",
+  "rtmark.net",
+  "adform.net",
+  "vemtouten.com",
+  "vidazoo.com",
+  "wpushsdk.com",
+  "ylx-1.com",
+  "zeustrack.io",
+  "zeroredirect.com",
+  "bvtpk.com",
+  "mvt10.com",
+  "whos.amung.us",
+  "dtscout.com",
+  "tapad.com",
+  "adsrvr.org",
+  "adroll.com",
+  "media.net",
+  "smartclip.net",
+  "spotxchange.com",
+  "springserve.com",
+  "connatix.com",
+  "aniview.com",
+  "vdo.ai",
+  "playwire.com",
+  "nitropay.com",
+  "ezoic.net",
+  "infolinks.com",
+  "monetag.com",
+];
+
+const THIRD_PARTY_AD_PATTERNS = [
+  /[/?&.](vast|vmap|preroll|midroll|postroll|popunder|popads|inpagepush|adserver|adsystem|adservice|pagead|syndication|banner_ad|video_ad|clicktrack|trackad)[/?&.=_-]/i,
+  /\/(ads|ad|adv|banner|pop|pops|popunder|sponsor|track|pixel|prebid)\//i,
+];
+
+const MEDIA_OR_SAFE_HOSTS = [
+  "127.0.0.1",
+  "localhost",
+  "themoviedb.org",
+  "tmdb.org",
+  "supabase.co",
+  "fonts.googleapis.com",
+  "fonts.gstatic.com",
+  "github.com",
+  "githubusercontent.com",
+  "youtube.com",
+  "ytimg.com",
+  "googlevideo.com",
+  "jiosaavn.com",
+  "saavn.dev",
+  "lrclib.net",
 ];
 
 let adBlockEnabled = true;
@@ -961,17 +1060,23 @@ function isOwnAdUrl(urlStr) {
   return OWN_AD_ALLOWLIST.some((d) => lower.includes(d));
 }
 
-function isBlockedThirdPartyAd(urlStr) {
+function isBlockedThirdPartyAd(urlStr, resourceType) {
   if (!adBlockEnabled || !urlStr) return false;
   if (isOwnAdUrl(urlStr)) return false;
   const lower = urlStr.toLowerCase();
-  return THIRD_PARTY_AD_DOMAINS.some((d) => lower.includes(d));
+  if (MEDIA_OR_SAFE_HOSTS.some((h) => lower.includes(h))) return false;
+  if (THIRD_PARTY_AD_DOMAINS.some((d) => lower.includes(d))) return true;
+  if (/\.(m3u8|ts|m4s|mp4|webm|vtt|srt|flac|mp3|m4a|ogg)(\?|$)/i.test(lower)) return false;
+  if (resourceType === "mainFrame" || resourceType === "subFrame") {
+    return THIRD_PARTY_AD_DOMAINS.some((d) => lower.includes(d));
+  }
+  return THIRD_PARTY_AD_PATTERNS.some((re) => re.test(lower));
 }
 
 function installAdBlocker() {
   try {
     session.defaultSession.webRequest.onBeforeRequest({ urls: ["*://*/*"] }, (details, callback) => {
-      if (isBlockedThirdPartyAd(details.url)) {
+      if (isBlockedThirdPartyAd(details.url, details.resourceType)) {
         blockedAdsCount++;
         callback({ cancel: true });
         return;

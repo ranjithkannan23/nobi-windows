@@ -19,6 +19,9 @@ contextBridge.exposeInMainWorld("nobitvDesktop", {
   checkUpdate: () => ipcRenderer.invoke("nobitv:check-update"),
   applyOneClickUpdate: (info) => ipcRenderer.invoke("nobitv:apply-one-click-update", info),
   downloadUpdate: (payload) => ipcRenderer.invoke("nobitv:download-update", payload),
+  getAdBlock: () => ipcRenderer.invoke("nobitv:get-adblock"),
+  setAdBlock: (enabled) => ipcRenderer.invoke("nobitv:set-adblock", enabled),
+  clearCache: () => ipcRenderer.invoke("nobitv:clear-cache"),
   onUpdateResult: (cb) => {
     const handler = (_e, val) => cb(val);
     ipcRenderer.on("nobitv:update-result", handler);

@@ -898,6 +898,110 @@ ipcMain.handle("nobitv:open-external", (_event, url) => {
   }
 });
 
+// ---------------------------------------------------------------------------
+// Built-in Third-Party Ad Blocker (Allowlists NOBI TV's own ads from index.html)
+// ---------------------------------------------------------------------------
+const OWN_AD_ALLOWLIST = [
+  "5gvci.com", // Monetag Web Push (zone 12245776)
+  "nap5k.com", // Monetag In-Page Push (zone 12245779)
+  "n6wxm.com", // Monetag Vignette Banner (zone 12245785)
+];
+
+const THIRD_PARTY_AD_DOMAINS = [
+  "doubleclick.net",
+  "googlesyndication.com",
+  "adservice.google.com",
+  "pagead2.googlesyndication.com",
+  "adsterra.com",
+  "popads.net",
+  "popcash.net",
+  "propellerads.com",
+  "exoclick.com",
+  "juicyads.com",
+  "taboola.com",
+  "outbrain.com",
+  "mgid.com",
+  "clickadu.com",
+  "adcash.com",
+  "hilltopads.net",
+  "admaven.com",
+  "profitableratecpm.com",
+  "highperformanceformat.com",
+  "effectiveratecpm.com",
+  "alwingulla.com",
+  "onclkds.com",
+  "tsyndicate.com",
+  "realsrv.com",
+  "trafficjunky.net",
+  "bidvertiser.com",
+  "revcontent.com",
+  "pubmatic.com",
+  "criteo.com",
+  "adnxs.com",
+  "scorecardresearch.com",
+  "hotjar.com",
+  "clarity.ms",
+  "amazon-adsystem.com",
+  "adsafeprotected.com",
+  "moatads.com",
+  "quantserve.com",
+  "openx.net",
+  "rubiconproject.com",
+  "casalemedia.com",
+  "smartadserver.com",
+  "yieldmo.com",
+  "sharethrough.com",
+];
+
+let adBlockEnabled = true;
+let blockedAdsCount = 0;
+
+function isOwnAdUrl(urlStr) {
+  const lower = urlStr.toLowerCase();
+  return OWN_AD_ALLOWLIST.some((d) => lower.includes(d));
+}
+
+function isBlockedThirdPartyAd(urlStr) {
+  if (!adBlockEnabled || !urlStr) return false;
+  if (isOwnAdUrl(urlStr)) return false;
+  const lower = urlStr.toLowerCase();
+  return THIRD_PARTY_AD_DOMAINS.some((d) => lower.includes(d));
+}
+
+function installAdBlocker() {
+  try {
+    session.defaultSession.webRequest.onBeforeRequest({ urls: ["*://*/*"] }, (details, callback) => {
+      if (isBlockedThirdPartyAd(details.url)) {
+        blockedAdsCount++;
+        callback({ cancel: true });
+        return;
+      }
+      callback({ cancel: false });
+    });
+  } catch (err) {
+    console.warn("[NOBI TV] Ad blocker init warning:", err?.message || err);
+  }
+}
+
+ipcMain.handle("nobitv:get-adblock", () => ({
+  enabled: adBlockEnabled,
+  blockedCount: blockedAdsCount,
+}));
+
+ipcMain.handle("nobitv:set-adblock", (_e, enabled) => {
+  adBlockEnabled = Boolean(enabled);
+  return { enabled: adBlockEnabled, blockedCount: blockedAdsCount };
+});
+
+ipcMain.handle("nobitv:clear-cache", async () => {
+  try {
+    await session.defaultSession.clearCache();
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err?.message || "Failed to clear cache" };
+  }
+});
+
 // Single-instance lock so reopening focuses the existing window
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
@@ -913,6 +1017,7 @@ if (!gotLock) {
 
   app.whenReady().then(async () => {
     try {
+      installAdBlocker();
       const origin = await startLocalServer();
       createWindow(origin);
       createTray();

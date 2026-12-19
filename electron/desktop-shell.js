@@ -38,17 +38,16 @@
       </button>
     </div>
 
-    <div class="nobi-tb-center" id="nobi-tb-title">NOBI TV Desktop</div>
+    <div class="nobi-tb-center" id="nobi-tb-title">NOBI TV</div>
 
-    <div class="nobi-tb-group" style="gap: 8px; height: 100%;">
+    <div class="nobi-tb-group" style="gap: 6px; height: 100%;">
       <button class="nobi-update-pill" id="nobi-update-pill" style="display:none;" title="Update available — click to install"></button>
-      <button class="nobi-tb-navbtn" data-action="check-update" title="Check for Updates (GitHub)" aria-label="Check for Updates">
+      <button class="nobi-tb-navbtn" data-action="check-update" title="Check for Updates" aria-label="Check for Updates">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
       </button>
-      <div class="nobi-hz-badge" title="Live compositor refresh rate">
-        <span class="nobi-hz-dot"></span>
-        <span id="nobi-hz-val">LIQUID</span>
-      </div>
+      <button class="nobi-tb-navbtn" data-action="settings" title="App Settings" aria-label="App Settings">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
       <button class="nobi-tb-navbtn" data-action="fullscreen" title="Fullscreen (F11)" aria-label="Fullscreen">
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
       </button>
@@ -89,8 +88,7 @@
     });
     const titleEl = document.getElementById("nobi-tb-title");
     if (titleEl) {
-      const t = document.title.replace(/\s*\|\s*NOBI TV.*$/i, "").replace(/^NOBI TV\s*[-•|]\s*/i, "");
-      titleEl.textContent = t && t.length < 48 ? t : "NOBI TV Desktop";
+      titleEl.textContent = "NOBI TV";
     }
   }
 
@@ -110,6 +108,9 @@
     else if (action === "fullscreen") api.toggleFullscreen();
     else if (action === "check-update") {
       openUpdateCheckModal(true);
+    }
+    else if (action === "settings") {
+      void showDesktopSettingsModal();
     }
     else if (action === "back") window.history.back();
     else if (action === "forward") window.history.forward();
@@ -149,7 +150,7 @@
           ${hasUpdate ? `NOBI TV v${nextText} is ready` : info?.ok === false ? "Could not reach GitHub" : `You're on the latest version (v${verText})`}
         </h3>
         <p style="margin:0 0 14px;font-size:12px;line-height:1.5;color:rgba(255,255,255,0.68);white-space:pre-line;max-height:140px;overflow-y:auto;">
-          ${hasUpdate ? (info.notes || "A new release is available on GitHub.") : info?.ok === false ? (info.error || "Check your connection or open GitHub Releases.") : "Whenever you push a new release to GitHub (ranjithkannan23/nobi-windows), this app will notify you here."}
+          ${hasUpdate ? (info.notes || "A new update is ready to install.") : info?.ok === false ? (info.error || "Unable to check for updates right now.") : "You are running the latest version of NOBI TV."}
         </p>
         <div id="nobi-upd-progress" style="display:none;margin-bottom:14px;">
           <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:5px;color:#e4e4e7;">
@@ -157,13 +158,12 @@
             <span id="nobi-upd-pct">0%</span>
           </div>
           <div style="height:6px;border-radius:999px;background:rgba(255,255,255,0.1);overflow:hidden;">
-            <div id="nobi-upd-bar" style="height:100%;width:0%;background:#10b981;transition:width 150ms ease;"></div>
+            <div id="nobi-upd-bar" style="height:100%;width:0%;background:#e50914;transition:width 150ms ease;"></div>
           </div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
-          ${info?.releaseUrl ? `<button id="nobi-upd-github" class="nobi-upd-btn" style="background:rgba(255,255,255,0.08);color:#fff;border:1px solid rgba(255,255,255,0.14);">GitHub</button>` : ""}
-          ${hasUpdate ? `<button id="nobi-upd-oneclick" class="nobi-upd-btn" style="background:#10b981;color:#052e16;">⚡ One-Click Update Now</button>` : ""}
-          ${!hasUpdate ? `<button id="nobi-upd-ok" class="nobi-upd-btn" style="background:#ffffff;color:#09090b;">Done</button>` : ""}
+          ${hasUpdate ? `<button id="nobi-upd-oneclick" class="nobi-upd-btn" style="background:#e50914;color:#ffffff;">Update Now</button>` : ""}
+          ${!hasUpdate ? `<button id="nobi-upd-ok" class="nobi-upd-btn" style="background:#e50914;color:#ffffff;">Done</button>` : ""}
         </div>
       </div>
     `;
@@ -175,9 +175,6 @@
     });
     overlay.querySelector("#nobi-upd-close")?.addEventListener("click", close);
     overlay.querySelector("#nobi-upd-ok")?.addEventListener("click", close);
-    overlay.querySelector("#nobi-upd-github")?.addEventListener("click", () => {
-      api.openExternal(info.releaseUrl);
-    });
 
     overlay.querySelector("#nobi-upd-oneclick")?.addEventListener("click", async (ev) => {
       const btn = ev.currentTarget;
@@ -221,7 +218,7 @@
       }
     } catch {
       if (showIfCurrent) {
-        showUpdateModal({ ok: false, error: "Unable to check GitHub for updates." });
+        showUpdateModal({ ok: false, error: "Unable to check for updates." });
       }
     }
   }
@@ -274,27 +271,128 @@
   window.addEventListener("popstate", () => setTimeout(updateActiveState, 30));
   updateActiveState();
 
-  // Measure live display refresh rate (supports 60Hz / 120Hz / 144Hz / 240Hz / 300Hz+)
-  const hzEl = document.getElementById("nobi-hz-val");
-  if (hzEl) {
-    let frames = 0;
-    const start = performance.now();
-    function measureHz(now) {
-      frames++;
-      const elapsed = now - start;
-      if (elapsed >= 650) {
-        const rawHz = (frames * 1000) / elapsed;
-        // Snap cleanly to common monitor refresh rates for tidy readout
-        const common = [60, 75, 90, 120, 144, 165, 240, 300, 360];
-        const snapped = common.reduce((prev, curr) =>
-          Math.abs(curr - rawHz) < Math.abs(prev - rawHz) ? curr : prev
-        );
-        const displayHz = Math.abs(snapped - rawHz) <= 10 ? snapped : Math.round(rawHz);
-        hzEl.textContent = `${displayHz}Hz`;
-        return;
+  // Native Windows Desktop Settings Modal
+  async function showDesktopSettingsModal() {
+    document.getElementById("nobi-desktop-settings-overlay")?.remove();
+
+    let adState = { enabled: true, blockedCount: 0 };
+    try {
+      adState = (await api.getAdBlock()) || adState;
+    } catch {}
+    let appVer = "1.0.0";
+    try {
+      appVer = (await api.getVersion()) || appVer;
+    } catch {}
+
+    const overlay = document.createElement("div");
+    overlay.id = "nobi-desktop-settings-overlay";
+    overlay.style.cssText =
+      "position:fixed;inset:0;z-index:2147483645;background:rgba(0,0,0,0.78);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;";
+    overlay.innerHTML = `
+      <div style="width:460px;max-width:92vw;background:#0a0304;border:1px solid rgba(229,9,20,0.28);border-radius:16px;padding:24px;color:#fff;box-shadow:0 28px 80px rgba(0,0,0,0.9);">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;">
+          <div>
+            <div style="font-size:11px;font-weight:700;letter-spacing:0.12em;color:#e50914;text-transform:uppercase;">NOBI TV</div>
+            <div style="font-size:20px;font-weight:800;margin-top:2px;">App Settings</div>
+          </div>
+          <button id="nobi-set-close" style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.1);color:#fff;width:32px;height:32px;border-radius:8px;cursor:pointer;font-size:16px;">✕</button>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:14px;border-radius:12px;background:#120608;border:1px solid rgba(229,9,20,0.18);">
+            <div>
+              <div style="font-size:14px;font-weight:700;">Third-Party Ad Blocker</div>
+              <div style="font-size:12px;color:rgba(255,255,255,0.6);margin-top:2px;">
+                Blocks external ads & popups (keeps NOBI TV ads). Blocked: <span id="nobi-ad-count" style="color:#e50914;font-weight:700;">${adState.blockedCount || 0}</span>
+              </div>
+            </div>
+            <label style="position:relative;display:inline-block;width:44px;height:24px;cursor:pointer;flex-shrink:0;">
+              <input id="nobi-ad-toggle" type="checkbox" ${adState.enabled ? "checked" : ""} style="opacity:0;width:0;height:0;" />
+              <span id="nobi-ad-track" style="position:absolute;inset:0;border-radius:999px;background:${adState.enabled ? "#e50914" : "#2a1a1c"};transition:background .2s;"></span>
+              <span id="nobi-ad-thumb" style="position:absolute;top:3px;left:${adState.enabled ? "23px" : "3px"};width:18px;height:18px;border-radius:50%;background:#fff;transition:left .2s;"></span>
+            </label>
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:14px;border-radius:12px;background:#120608;border:1px solid rgba(229,9,20,0.18);">
+            <div>
+              <div style="font-size:14px;font-weight:700;">Liquid Smooth Engine</div>
+              <div style="font-size:12px;color:rgba(255,255,255,0.6);margin-top:2px;">Locked ON for maximum smoothness across all launches.</div>
+            </div>
+            <span style="font-size:11px;font-weight:800;letter-spacing:0.06em;color:#fff;background:#e50914;padding:4px 10px;border-radius:999px;">LOCKED ON</span>
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:14px;border-radius:12px;background:#120608;border:1px solid rgba(229,9,20,0.18);">
+            <div>
+              <div style="font-size:14px;font-weight:700;">Startup UI Theme Picker</div>
+              <div style="font-size:12px;color:rgba(255,255,255,0.6);margin-top:2px;">Show the Default vs YouTube UI choice again on next load.</div>
+            </div>
+            <button id="nobi-reset-picker" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.14);color:#fff;padding:7px 12px;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;">Reset</button>
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:14px;border-radius:12px;background:#120608;border:1px solid rgba(229,9,20,0.18);">
+            <div>
+              <div style="font-size:14px;font-weight:700;">Cache & Updates</div>
+              <div style="font-size:12px;color:rgba(255,255,255,0.6);margin-top:2px;">Version v${appVer} • Red-Black Obsidian Theme</div>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <button id="nobi-clear-cache" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.14);color:#fff;padding:7px 12px;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;">Clear Cache</button>
+              <button id="nobi-check-upd" style="background:#e50914;border:none;color:#fff;padding:7px 12px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;">Check Updates</button>
+            </div>
+          </div>
+        </div>
+        <div id="nobi-set-toast" style="margin-top:12px;font-size:12px;color:#ff6b72;min-height:16px;text-align:right;"></div>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+
+    const toast = (msg) => {
+      const el = document.getElementById("nobi-set-toast");
+      if (el) el.textContent = msg;
+    };
+
+    overlay.addEventListener("click", (e) => {
+      if (e.target === overlay) overlay.remove();
+    });
+    document.getElementById("nobi-set-close")?.addEventListener("click", () => overlay.remove());
+
+    document.getElementById("nobi-ad-toggle")?.addEventListener("change", async (e) => {
+      const enabled = Boolean(e.target.checked);
+      const track = document.getElementById("nobi-ad-track");
+      const thumb = document.getElementById("nobi-ad-thumb");
+      if (track) track.style.background = enabled ? "#e50914" : "#2a1a1c";
+      if (thumb) thumb.style.left = enabled ? "23px" : "3px";
+      try {
+        const res = await api.setAdBlock(enabled);
+        const cnt = document.getElementById("nobi-ad-count");
+        if (cnt && typeof res?.blockedCount === "number") cnt.textContent = String(res.blockedCount);
+        toast(enabled ? "Third-party ad blocker enabled." : "Third-party ad blocker disabled.");
+      } catch {
+        toast("Failed to update ad blocker setting.");
       }
-      requestAnimationFrame(measureHz);
-    }
-    requestAnimationFrame(measureHz);
+    });
+
+    document.getElementById("nobi-reset-picker")?.addEventListener("click", () => {
+      try {
+        localStorage.removeItem("nobi_ui_picker_seen");
+        sessionStorage.removeItem("nobi_ui_picker_seen");
+        toast("UI theme picker reset. Reload to choose again.");
+      } catch {
+        toast("Could not reset UI theme picker.");
+      }
+    });
+
+    document.getElementById("nobi-clear-cache")?.addEventListener("click", async () => {
+      try {
+        await api.clearCache();
+        toast("Cache cleared.");
+      } catch {
+        toast("Failed to clear cache.");
+      }
+    });
+
+    document.getElementById("nobi-check-upd")?.addEventListener("click", () => {
+      overlay.remove();
+      void openUpdateCheckModal(true);
+    });
   }
 })();

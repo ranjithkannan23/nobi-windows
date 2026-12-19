@@ -1,8 +1,8 @@
 version: 1.0.0
 files:
   - url: NOBI-TV-Setup-1.0.0-Win10-11-x64.exe
-    sha512: y9tqYRUHpSqxf+Pew2aQRKbYohNgQoslR76psND/tVqZVj9bzNvd6MLSlbzNy94YrVsVEWVavhyLYVgYpSiRSA==
-    size: 89354349
+    sha512: 7vRJ90RtONKyn9v/1DSIwotCwFyCugitytcXwLTc5v0+KO8WuFwqqa+jBtdOHI0bCCqYy81lq4kj+3FrGbe3iA==
+    size: 89355821
 path: NOBI-TV-Setup-1.0.0-Win10-11-x64.exe
-sha512: y9tqYRUHpSqxf+Pew2aQRKbYohNgQoslR76psND/tVqZVj9bzNvd6MLSlbzNy94YrVsVEWVavhyLYVgYpSiRSA==
-releaseDate: '2026-12-19T19:23:29.462Z'
+sha512: 7vRJ90RtONKyn9v/1DSIwotCwFyCugitytcXwLTc5v0+KO8WuFwqqa+jBtdOHI0bCCqYy81lq4kj+3FrGbe3iA==
+releaseDate: '2026-12-19T19:43:28.841Z'

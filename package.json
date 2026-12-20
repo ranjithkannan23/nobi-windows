@@ -78,5 +78,9 @@
     "portable": {
       "artifactName": "NOBI-TV-${version}-Portable-Win10-11-x64.exe"
     }
+  },
+  "dependencies": {
+    "@ghostery/adblocker-electron": "^2.20.3",
+    "cross-fetch": "^4.1.0"
   }
 }

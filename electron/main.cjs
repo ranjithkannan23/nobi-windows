@@ -1092,18 +1092,39 @@ function isBlockedThirdPartyAd(urlStr, resourceType, referrer) {
   return THIRD_PARTY_AD_PATTERNS.some((re) => re.test(lower));
 }
 
-function installAdBlocker() {
+let braveBlocker = null;
+
+async function initBraveAdBlocker() {
   try {
-    session.defaultSession.webRequest.onBeforeRequest({ urls: ["*://*/*"] }, (details, callback) => {
-      if (isBlockedThirdPartyAd(details.url, details.resourceType, details.referrer)) {
-        blockedAdsCount++;
-        callback({ cancel: true });
-        return;
-      }
-      callback({ cancel: false });
+    const { ElectronBlocker } = require("@ghostery/adblocker-electron");
+    const fetch = require("cross-fetch");
+    const cachePath = path.join(app.getPath("userData"), "brave-adblocker-engine.bin");
+
+    braveBlocker = await ElectronBlocker.fromPrebuiltAdsAndTracking(fetch, {
+      path: cachePath,
+      read: fs.promises.readFile,
+      write: fs.promises.writeFile,
     });
 
-    // Block popups & onclick ad tabs across ALL webContents (including embedded player iframes)
+    braveBlocker.on("request-blocked", () => {
+      blockedAdsCount++;
+    });
+
+    if (adBlockEnabled) {
+      braveBlocker.enableBlockingInSession(session.defaultSession);
+    }
+    console.log("[NOBI TV] Brave-style adblocker engine active (EasyList + EasyPrivacy).");
+  } catch (err) {
+    console.warn("[NOBI TV] Brave adblocker init warning:", err?.message || err);
+  }
+}
+
+function installAdBlocker() {
+  try {
+    // 1. Activate Brave-style EasyList / EasyPrivacy / uBlock-compatible engine
+    void initBraveAdBlocker();
+
+    // 2. Block popups & onclick ad tabs across ALL webContents (including embedded player iframes)
     app.on("web-contents-created", (_event, contents) => {
       contents.setWindowOpenHandler(({ url }) => {
         if (
@@ -1131,6 +1152,15 @@ ipcMain.handle("nobitv:get-adblock", () => ({
 
 ipcMain.handle("nobitv:set-adblock", (_e, enabled) => {
   adBlockEnabled = Boolean(enabled);
+  if (braveBlocker) {
+    try {
+      if (adBlockEnabled) {
+        braveBlocker.enableBlockingInSession(session.defaultSession);
+      } else {
+        braveBlocker.disableBlockingInSession(session.defaultSession);
+      }
+    } catch {}
+  }
   return { enabled: adBlockEnabled, blockedCount: blockedAdsCount };
 });
 
